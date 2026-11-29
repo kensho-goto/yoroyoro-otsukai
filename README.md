@@ -51,7 +51,7 @@
 
 ## 見る場所
 - スマホ：https://kensho-goto.github.io/yoroyoro-otsukai/ （`docs/qr-phone.png` を読み取る）
-  - メンバー用の試作版なので、最初に合言葉「いいんじゃ」を入れる（カタカナ「イインジャ」・ローマ字「einja」でも可。一度入れたらそのスマホでは次から聞かれない）
+  - 合言葉なしで、だれでもすぐ遊べる（11/30 に外した）
   - 検索には出ない設定。main に push すると自動で新しくなる（`.github/workflows/pages.yml`）
 - パソコン：このフォルダーで `npm start` → http://localhost:8123/
 
@@ -85,6 +85,6 @@
 
 ## Cloudflare に出す
 
-- 公開先：https://yoroyoro-otsukai.asobiba-games.workers.dev （GitHub Pages と同じ中身。合言葉も同じ）
+- 公開先：https://yoroyoro-otsukai.asobiba-games.workers.dev （GitHub Pages と同じ中身）
 - 出し直すとき：`npm run deploy:cf`（`_site/` に集める → `wrangler deploy`）。この Mac の wrangler に、ブラウザでサインイン済みであること。
 - 載せるファイルを足したときは `tools/build-site.sh` の cp の行だけを直します（GitHub Pages もこれを使います）。

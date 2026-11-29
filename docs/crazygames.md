@@ -5,7 +5,7 @@
 python3 tools/build-portal.py
 ```
 - `dist/yoroyoro-crazygames.zip` ができる。これをサイトの「ゲームを出す」画面に上げる。
-- ふつうの公開版（GitHub Pages・合言葉あり）とは別物。合言葉・検索よけ・外のURL・版の自動更新を外し、サイトの道具（SDK）と `src/portal.js` を入れる。
+- ふつうの公開版（GitHub Pages）とは別物。検索よけ・外のURL・版の自動更新を外し、サイトの道具（SDK）と `src/portal.js` を入れる。
 - 手元で試すとき：`dist/crazygames/` を `python3 -m http.server` で開き、URL の後ろに `?useLocalSdk=true` をつけると、サイトの道具のお試し版が動く（広告のかわりに見本が出る）。
 
 ## サイトとのつなぎ（src/portal.js）

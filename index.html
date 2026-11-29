@@ -139,7 +139,6 @@
   .rank li .nm { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .rank li .d { font-family: var(--num); }
   .rank li.me { background: #fff3c4; border-radius: 6px; }
-  #gate { z-index: 10; background: #8fd3ff; }
   /* いちばん押してほしいボタンだけ、プリン色 */
   .btn {
     display: block; width: 100%; margin-top: 12px; padding: 14px; font-family: var(--num); font-size: 26px; font-weight: 400;
@@ -371,16 +370,6 @@
 </div>
 <div class="finger" id="finger"><svg viewBox="0 0 24 24"><use href="#i-finger"/></svg></div>
 
-<div class="overlay show" id="gate" hidden>
-  <div class="card">
-    <h1>ヨロヨロおつかい</h1>
-    <p data-en="Enter the passcode">合言葉を入れてね</p>
-    <input id="gateInput" class="field" type="text" inputmode="text" autocomplete="off" autocapitalize="off" placeholder="合言葉" data-en-ph="passcode">
-    <p class="tip" id="gateMsg">&nbsp;</p>
-    <button class="btn" id="gateBtn" data-en="Enter">はいる</button>
-  </div>
-</div>
-
 <div class="overlay screen show" id="title">
   <div class="scr">
     <button class="ib qbtn" id="howBtn" type="button"><span class="ic-c"><svg class="ic"><use href="#i-q"/></svg></span><b data-en="How to">あそびかた</b></button>
@@ -498,7 +487,6 @@
 <script src="src/core.js?v=dev"></script>
 <script src="src/sound.js?v=dev"></script>
 <script src="src/waiter.js?v=dev"></script>
-<script src="src/gate.js?v=dev"></script>
 <script src="src/rank.js?v=dev"></script>
 <script src="src/zukan.js?v=dev"></script>
 <script src="src/closet.js?v=dev"></script>

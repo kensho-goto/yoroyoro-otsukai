@@ -1,5 +1,5 @@
 # ゲームサイト（CrazyGames）に出す版をつくる。使い方: python3 tools/build-portal.py
-# ふつうの公開版との違い：合言葉なし・検索よけなし・外のURLなし・サイトの道具（SDK）入り・版の自動更新なし
+# ふつうの公開版との違い：検索よけなし・外のURLなし・サイトの道具（SDK）入り・版の自動更新なし
 # 出来上がり: dist/crazygames/（中身）と dist/yoroyoro-crazygames.zip（サイトに上げるもの）
 import os, re, shutil, subprocess, zipfile
 
@@ -32,8 +32,6 @@ drop(r'<meta property="og:url"[^>]*>\s*')
 drop(r'<meta property="og:image"[^>]*>\s*')
 drop(r'<meta name="twitter:card"[^>]*>\s*')
 drop(r'<link rel="manifest"[^>]*>\s*')
-drop(r'<div class="overlay show" id="gate" hidden>.*?</div>\s*</div>\s*')  # 合言葉の画面
-drop(r'<script src="src/gate\.js\?v=dev"></script>\s*')
 s = s.replace("window.BUILD = 'dev'", "window.BUILD = 'portal'")
 s = s.replace('?v=dev', '?v=' + ver)
 s = s.replace('<script src="src/i18n.js', SDK + '\n<script src="src/portal.js?v=' + ver + '"></script>\n<script src="src/i18n.js', 1)
@@ -57,7 +55,7 @@ if 'class="boot"' not in s:
 open(OUT + '/index.html', 'w', encoding='utf-8').write(s)
 
 for f in sorted(os.listdir('src')):
-    if f.endswith('.js') and f != 'gate.js':
+    if f.endswith('.js'):
         shutil.copy('src/' + f, OUT + '/src/' + f)
 shutil.copy('vendor/planck.min.js', OUT + '/vendor/planck.min.js')
 for f in ['icon-192.png', 'icon-512.png', 'apple-touch-icon.png']:
