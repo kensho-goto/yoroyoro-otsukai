@@ -4,17 +4,18 @@ const fs = require('fs');
 const path = require('path');
 
 const START = process.argv[2] || '2026-12-03';
+// 冒頭の場面（いちばんの見どころ）が強い順。お星さま・お花は主人公が画面の外へ出るので最後
 const GAGS = [
-  ['crush', 'ぺしゃんこ', '空から何かが…'], ['shatter', 'こなごな', 'カチーンと かたまって…'], ['stuck', 'さかさまに ささる', 'ポーンと とんで…'],
-  ['bury', 'うまる', '地面が やわらかいと…'], ['star', 'お星さまになる', 'いきおいよく とぶと…'], ['screen', 'がめんに ベチャッ', 'こっちに とんでくると…'],
-  ['stone', 'いしになる', 'かたまって うごけないと…'], ['freeze', 'カチコチ', 'さむい日は…'], ['melt', 'とろける', 'あつい日は…'],
-  ['soul', 'たましいが ぬける', 'ころんだ ショックで…'], ['zap', 'まっくろこげ', 'ゴロゴロ…ピカッ'], ['bird', 'とりに さらわれる', '空から 大きなかげが…'],
-  ['balloon', 'ふうせん', 'ぷくーっと…'], ['bounce', 'スーパーボール', 'はずんで はずんで…'], ['drill', 'ドリルで ちていへ', 'くるくる回って…'],
-  ['purin', 'プリンに うもれる', '大きな プリンが…'], ['fart', 'おならで ぶっとぶ', 'おなかに 力が入ると…'], ['trap', 'おとしあな', '地面が パカッと…'],
-  ['sleep', 'ねちゃう', 'つかれていると…'], ['ufo', 'UFOに さらわれる', '夜空に あやしい光が…'], ['cats', 'ねこまみれ', 'ねこが すきな においが…'],
-  ['tornado', 'たつまき', 'つよい風が…'], ['flower', 'お花になる', 'たねみたいに うまると…'], ['shrink', 'ちっちゃくなる', 'ちぢんで…'],
-  ['log', 'かわりみの術', 'ドロンと…'], ['roll', 'ころころ ころがる', 'まるくなって…'], ['plane', 'かみひこうき', 'ペラペラに なって…'],
-  ['jelly', 'プリンになる', 'ぷるぷるして…'], ['snowball', 'ゆきだま', 'さむい坂で…'],
+  ['screen', 'がめんに ベチャッ', 'こっちに とんでくると…'], ['purin', 'プリンに うもれる', '大きな プリンが…'], ['shatter', 'こなごな', 'カチーンと かたまって…'],
+  ['stuck', 'さかさまに ささる', 'ポーンと とんで…'], ['freeze', 'カチコチ', 'さむい日は…'], ['cats', 'ねこまみれ', 'ねこが すきな においが…'],
+  ['bird', 'とりに さらわれる', '空から 大きなかげが…'], ['balloon', 'ふうせん', 'ぷくーっと…'], ['sleep', 'ねちゃう', 'つかれていると…'],
+  ['ufo', 'UFOに さらわれる', '夜空に あやしい光が…'], ['crush', 'ぺしゃんこ', '空から何かが…'], ['tornado', 'たつまき', 'つよい風が…'],
+  ['fart', 'おならで ぶっとぶ', 'おなかに 力が入ると…'], ['zap', 'まっくろこげ', 'ゴロゴロ…ピカッ'], ['melt', 'とろける', 'あつい日は…'],
+  ['stone', 'いしになる', 'かたまって うごけないと…'], ['soul', 'たましいが ぬける', 'ころんだ ショックで…'], ['bury', 'うまる', '地面が やわらかいと…'],
+  ['jelly', 'プリンになる', 'ぷるぷるして…'], ['snowball', 'ゆきだま', 'さむい坂で…'], ['plane', 'かみひこうき', 'ペラペラに なって…'],
+  ['bounce', 'スーパーボール', 'はずんで はずんで…'], ['drill', 'ドリルで ちていへ', 'くるくる回って…'], ['trap', 'おとしあな', '地面が パカッと…'],
+  ['shrink', 'ちっちゃくなる', 'ちぢんで…'], ['log', 'かわりみの術', 'ドロンと…'], ['roll', 'ころころ ころがる', 'まるくなって…'],
+  ['flower', 'お花になる', 'たねみたいに うまると…'], ['star', 'お星さまになる', 'いきおいよく とぶと…'],
 ];
 const OBJS = [['tarai', 'タライ'], ['kinko', '金庫'], ['weight', '10tのおもり'], ['piano', 'ピアノ'], ['suika', 'スイカ'], ['pot', '植木ばち'],
   ['tofu', 'とうふ'], ['daikon', '大根'], ['ramen', 'ラーメン'], ['cake', 'ケーキ'], ['ball', 'ボール']];
@@ -42,9 +43,22 @@ const PHASE = { 1: '1か月目：ためす', 2: '2か月目：当たりをふや
 const TAGS = '#ヨロヨロおつかい #個人開発 #インディーゲーム #スマホゲーム #ブラウザゲーム';
 const PLAY = '▶ プロフィールのリンクから、無料ですぐ遊べます（登録なし）';
 const NEAR_STOP = [1.1, 0.6, 1.8, 0.45, 1.4];
+// ころび芸のほかの型でも、ころんだあとの芸を決めておく（冒頭に見せる場面になる）。見た目の派手なものから
+const SHOW = [['crush', 'piano'], ['screen'], ['purin'], ['shatter'], ['cats'], ['bird'], ['freeze'], ['balloon'], ['sleep'], ['crush', 'weight'], ['tornado'], ['stuck']];
+let sh = 0;
+// 7日以内に出したころび方はさける（同じ週に同じ場面が2回出ないように）
+const recent = (gag) => plan.slice(-6).some((p) => p.gag === gag);
+const show = () => {
+  for (let i = 0; i < SHOW.length; i++) {
+    const [gag, gagv] = SHOW[sh++ % SHOW.length];
+    if (!recent(gag, gagv)) return gagv ? { gag, gagv } : { gag };
+  }
+  return {};
+};
 
 const day0 = new Date(START + 'T00:00:00Z');
 const ymd = (d) => d.toISOString().slice(0, 10);
+const nextGag = () => { for (let i = 0; i < GAGS.length; i++) { const x = GAGS[g % GAGS.length]; if (!recent(x[0])) { g++; return x; } GAGS.push(GAGS.splice(g % GAGS.length, 1)[0]); } return GAGS[g++ % GAGS.length]; };
 let g = 0, o = 0, mk = 0, nr = 0, re = 0, zk = 0;
 const plan = [];
 for (let d = 1; d <= 90; d++) {
@@ -53,11 +67,11 @@ for (let d = 1; d <= 90; d++) {
   const date = ymd(new Date(day0.getTime() + (d - 1) * 864e5));
   const r = { day: d, date, phase: PHASE[ph], seed: d * 101 + 7, stage: 4 + ((d * 5) % 14) };
   if (kind === 'quiz') {
-    const [id, name, hint] = GAGS[g++ % GAGS.length];
-    Object.assign(r, { type: 'ころび芸', how: 'クイズ（このあとどうなる？）', neta: name, gag: id, reveal: name, hook: hint,
-      text: 'このあと どうなると思う？ 予想をコメントで。答えは最後に' });
+    const [id, name, hint] = nextGag();
+    Object.assign(r, { type: 'ころび芸', how: 'どうしてこうなった？（結果を先に）', neta: name, gag: id, reveal: name, hook: hint,
+      text: `どうして こうなった？「${name}」でした。ころび方は全部で29種類。どれが好き？ コメントで` });
   } else if (kind === 'zukan') {
-    const [id, name] = GAGS[g++ % GAGS.length]; zk++;
+    const [id, name] = nextGag(); zk++;
     Object.assign(r, { type: 'ころび芸', how: '図鑑（No.をつけて続ける）', neta: name, gag: id, reveal: name, hook: `ころび方図鑑 No.${zk}`,
       text: `ころび方図鑑 No.${zk}「${name}」。ころび方は全部で29種類。あなたはいくつ見た？ 続きはフォローで` });
   } else if (kind === 'drop') {
@@ -65,19 +79,19 @@ for (let d = 1; d <= 90; d++) {
     Object.assign(r, { type: 'ころび芸', how: '落ちてくる物', neta: `${name}が落ちてくる`, gag: 'crush', gagv: v, reveal: `${name}！`, hook: `空から 何かが…`,
       text: `空から${name}が…。つぎは何が落ちてくる？ リクエストをコメントで` });
   } else if (kind === 'near') {
-    Object.assign(r, { type: 'あと少し', how: 'くやしい1本', neta: 'おうちの手前でころぶ', stopAt: NEAR_STOP[nr++ % NEAR_STOP.length], stage: 4 + (d % 4),
+    Object.assign(r, { type: 'あと少し', how: 'くやしい1本', neta: 'おうちの手前でころぶ', stopAt: NEAR_STOP[nr++ % NEAR_STOP.length], stage: 4 + (d % 4), ...show(),
       hook: 'おうちまで…', text: 'これはくやしい…。あなたならクリアできる？' });
   } else if (kind === 'daily') {
-    Object.assign(r, { type: '今日のコース', how: '挑戦（1回でクリアできる？）', neta: 'その日の「今日のコース」', hook: '今日のコース、1回でクリアできる？',
+    Object.assign(r, { type: '今日のコース', how: '挑戦（1回でクリアできる？）', neta: 'その日の「今日のコース」', ...show(), hook: '今日のコース、1回でクリアできる？',
       text: '毎日コースが変わります。何回でクリアできたかコメントで' });
   } else if (kind === 'making') {
     const [t, lines] = MAKING[mk++ % MAKING.length];
-    Object.assign(r, { type: '作り方', how: '開発日記', neta: t, hook: lines[0], lines, text: `ひとりで作っているゲームです。${t}。感想・ほしいころび方をコメントで` });
+    Object.assign(r, { type: '作り方', how: '開発日記', neta: t, hook: lines[0], lines, ...show(), text: `ひとりで作っているゲームです。${t}。感想・ほしいころび方をコメントで` });
   } else {
     re++;
-    const [id, name, hint] = GAGS[g++ % GAGS.length];
+    const [id, name, hint] = nextGag();
     Object.assign(r, { type: 'ころび芸', how: '出し直し（よく見られた型をもう一度）', neta: name, gag: id, reveal: name, hook: hint,
-      text: 'このあと どうなると思う？ 予想をコメントで' });
+      text: `どうして こうなった？「${name}」でした。どれが好き？ コメントで` });
   }
   r.post = `${r.text}\n\n${PLAY}\n\n${TAGS}`;
   plan.push(r);

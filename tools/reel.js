@@ -20,7 +20,7 @@ const arg = (k, d) => (process.argv.find((a) => a.startsWith(`--${k}=`)) || '').
 const DAY = +process.argv[2];
 const URL0 = arg('url', 'http://localhost:8125/');
 const OUT = path.resolve(arg('out', 'reels/out'));
-const plan = JSON.parse(fs.readFileSync(path.join(__dirname, '../reels/plan.json'), 'utf8'));
+const plan = JSON.parse(fs.readFileSync(arg('plan', path.join(__dirname, '../reels/plan.json')), 'utf8'));
 const R = plan.find((p) => p.day === DAY);
 if (!R) throw new Error('予定がない日: ' + DAY);
 
@@ -75,6 +75,7 @@ const CAPTION_CSS = `
 #reelCap .l1 { font-size: 28px; display: block; }
 #reelCap .l2 { font-size: 24px; display: block; margin-top: 6px; color: #ffd23a; }
 #reelCap .big { font-size: 46px; display: block; color: #ffd23a; }
+#reelCap .pre { font-size: 20px; display: block; margin-bottom: 8px; color: #ffd23a; -webkit-text-stroke: 5px #3b2a1e; }
 #reelCap .sub { font-size: 18px; display: block; margin-top: 10px; -webkit-text-stroke: 5px #3b2a1e; }
 #sndBtn, .finger, #hint, #mis, .meters { display: none !important; } /* ゲームの案内は字幕と重なるので隠す */
 `;
@@ -95,6 +96,11 @@ const CAPTION_CSS = `
   await page.goto(URL0 + '?lang=ja', { waitUntil: 'load' });
   await page.addStyleTag({ content: CAPTION_CSS });
   await page.evaluate(() => document.fonts.ready);
+  // ゲームの準備ができるまで待つ（パソコンが混んでいると読みこみが遅れる）
+  for (let i = 0; i < 300 && !(await page.evaluate(() => !!(window.__yoro && window.__yoro.game))); i++) {
+    await page.evaluate(() => window.__advance(50)); await page.waitForTimeout(50);
+  }
+  if (!(await page.evaluate(() => !!(window.__yoro && window.__yoro.game)))) throw new Error('ゲームが読みこめませんでした');
   await page.evaluate(() => { const d = document.createElement('div'); d.id = 'reelCap'; document.body.appendChild(d); window.__advance(500); });
 
   // 予定どおりに準備する
@@ -103,6 +109,7 @@ const CAPTION_CSS = `
     if (r.gag) { f.gag = r.gag; if (r.gagv) f.gagv = r.gagv; }
     if (r.who) f.who = r.who;
     f.gold = false;
+    f.quiet = true; // 「ミッション しっぱい」などのひとことが字幕とかさなるので出さない
   }, R);
   // 始める（Space は「あるく」と同じ。音もここで使えるようになる）
   await page.evaluate((mode) => {
@@ -118,6 +125,7 @@ const CAPTION_CSS = `
     window.__botStep = () => {
       const g = window.__yoro.game, S = g.state;
       B.f++;
+      if (S.status === 'fallen' && !B.fallVt) B.fallVt = performance.now(); // ころんだ時刻（いちばん笑える瞬間を出すのに使う）
       if (S.status !== 'play') return;
       if (B.stop) { g.setInput(false, false); return; }
       const x = g.charX(), J = S.jump;
@@ -138,11 +146,26 @@ const CAPTION_CSS = `
     return { x: g.charX(), goal: g.stage.goal, status: S.status, vt: window.__vt() };
   });
   const tick = () => page.evaluate((t) => { window.__botStep(); window.__advance(t); }, TICK);
-  const cap = (html) => page.evaluate((h) => { document.getElementById('reelCap').innerHTML = h; }, html);
+  // 冒頭（最初の1.5秒）：いちばん笑える瞬間を先に見せる。その間は「冒頭用の字幕」でもう1枚撮る
+  const PEAK = await page.evaluate((id) => { const d = ((window.YoroGags || {}).LIST || []).find((x) => x.id === id); return d ? d.peak || 1 : 1; }, R.gag);
+  let curCap = '', altCap = null, pendingCap = null, firstAlt = -1, na = 0;
+  const setCap = (html) => page.evaluate((h) => { document.getElementById('reelCap').innerHTML = h; }, html);
+  const cap = async (html) => { curCap = html; await setCap(html); };
+  // 本編のはじめ：「そのすこし前…」をつけ、0.8秒たったら ふつうの字幕に
+  const capStart = async (html) => { pendingCap = html; await cap(`<span class="pre">そのすこし前…</span>${html}`); };
   let n = 0, t0 = null;
   async function shoot() {
-    if (t0 == null) t0 = await page.evaluate(() => window.__vt());
+    if (pendingCap && n === 24) { await cap(pendingCap); pendingCap = null; }
+    const { vt, fv } = await page.evaluate(() => ({ vt: window.__vt(), fv: window.__bot.fallVt || 0 }));
+    if (t0 == null) t0 = vt;
     await page.screenshot({ path: path.join(tmp, `f${String(n++).padStart(4, '0')}.jpg`), type: 'jpeg', quality: 92 });
+    const pk = fv + PEAK * 1000;
+    if (fv && altCap && vt >= pk - 450 && vt <= pk + 1050) {
+      if (firstAlt < 0) firstAlt = n - 1;
+      await setCap(altCap);
+      await page.screenshot({ path: path.join(tmp, `a${String(na++).padStart(4, '0')}.jpg`), type: 'jpeg', quality: 92 });
+      await setCap(curCap);
+    }
   }
   async function run(ticks, { rec = true, until } = {}) {
     for (let i = 0; i < ticks; i++) {
@@ -166,13 +189,13 @@ const CAPTION_CSS = `
   // 最初の1秒から動いているように、はじめの1秒は撮らずに歩かせる
   await run(60, { rec: false });
   if (R.type === 'ころび芸') {
-    const hook = R.how.startsWith('クイズ') ? `<span class="l1">${esc(R.hook)}</span><span class="l2">このあと どうなる？</span>` : `<span class="l1">${esc(R.hook)}</span>`;
-    await cap(hook);
+    altCap = R.how.startsWith('図鑑') ? `<span class="l1">${esc(R.hook)}</span><span class="l2">どうして こうなった？</span>`
+      : R.how.startsWith('落ちて') ? `<span class="l1">なにが 落ちてきた？</span>` : `<span class="l1">どうして こうなった？</span>`;
+    await capStart(`<span class="l1">${esc(R.hook)}</span>`);
     await run(Math.round(60 * (R.walk || 3.2)));
     await page.evaluate(() => { window.__bot.stop = true; });
     await run(60 * 6, { until: async () => (await info()).status === 'fallen' });
     // 芸が始まったら答え
-    if (R.how.startsWith('クイズ')) await cap(`<span class="l1">正解は…</span>`);
     await run(28);
     await cap(`<span class="big">${esc(R.reveal || R.neta)}</span>`);
     await toCard(4);
@@ -182,18 +205,20 @@ const CAPTION_CSS = `
       await tick();
       if (i % 10 === 0) { const s = await info(); if (s.status !== 'play' || s.goal - s.x < 11) break; }
     }
-    await cap(`<span class="l1">おうちまで…</span>`);
+    await capStart(`<span class="l1">おうちまで…</span>`);
     let s = await info();
     for (let i = 0; i < 60 * 8 && s.status === 'play' && s.goal - s.x > (R.stopAt || 1.1); i++) { await run(2); s = await info(); }
     await page.evaluate(() => { window.__bot.stop = true; });
     await run(60 * 6, { until: async () => (await info()).status === 'fallen' });
     s = await info();
+    altCap = `<span class="l1">おうちまで あと</span><span class="big">${Math.max(0.1, s.goal - s.x).toFixed(1)}m</span>`;
     await cap(`<span class="l1">おうちまで あと</span><span class="big">${Math.max(0.1, s.goal - s.x).toFixed(1)}m</span>`);
     await run(60 * 1.6, { until: card });
     await cap(`<span class="l1">おうちまで あと</span><span class="big">${Math.max(0.1, s.goal - s.x).toFixed(1)}m</span><span class="sub">あなたなら いける？</span>`);
     await toCard(3);
   } else if (R.type === '今日のコース') {
-    await cap(`<span class="l1">今日のコース</span><span class="l2">1回で クリアできる？</span>`);
+    altCap = `<span class="l1">今日のコース</span><span class="l2">1回目で こうなった</span>`;
+    await capStart(`<span class="l1">今日のコース</span><span class="l2">1回で クリアできる？</span>`);
     let s = await info();
     for (let i = 0; i < 60 * 12 && s.status === 'play' && s.goal - s.x > (R.stopAt || 2.2); i++) { await run(2); s = await info(); }
     await page.evaluate(() => { window.__bot.stop = true; });
@@ -204,7 +229,8 @@ const CAPTION_CSS = `
   } else {
     // 作り方・そのほか：字幕を順番に出しながら遊ぶ様子
     const lines = R.lines && R.lines.length ? R.lines : [R.hook];
-    for (const l of lines) { await cap(`<span class="l1">${esc(l)}</span>`); await run(60 * 2.6); }
+    altCap = `<span class="l1">どうして こうなった？</span>`;
+    for (const [i, l] of lines.entries()) { await (i ? cap : capStart)(`<span class="l1">${esc(l)}</span>`); await run(60 * 2.6); }
     await page.evaluate(() => { window.__bot.stop = true; });
     await run(60 * 4, { until: async () => (await info()).status === 'fallen' });
     await toCard(3.5);
@@ -235,13 +261,23 @@ const CAPTION_CSS = `
 
   const name = `${R.date}_d${String(DAY).padStart(2, '0')}`;
   const mp4 = path.join(OUT, name + '.mp4');
-  const ff = ['-y', '-loglevel', 'error', '-framerate', String(FPS), '-i', path.join(tmp, 'f%04d.jpg')];
+  // コマを「冒頭（いちばん笑える瞬間）→ 本編」の順にならべる
+  const seq = path.join(tmp, 'seq'); fs.mkdirSync(seq);
+  let k = 0;
+  const put = (f) => fs.linkSync(path.join(tmp, f), path.join(seq, `s${String(k++).padStart(4, '0')}.jpg`));
+  for (let i = 0; i < na; i++) put(`a${String(i).padStart(4, '0')}.jpg`);
+  for (let i = 0; i < n; i++) put(`f${String(i).padStart(4, '0')}.jpg`);
+  const ff = ['-y', '-loglevel', 'error', '-framerate', String(FPS), '-i', path.join(seq, 's%04d.jpg')];
   if (wavB64) { fs.writeFileSync(path.join(tmp, 'a.wav'), Buffer.from(wavB64, 'base64')); ff.push('-i', path.join(tmp, 'a.wav')); }
+  if (wavB64 && na > 0) { // 音も同じ順に：冒頭の場面の音 → 本編の音
+    const a0 = (firstAlt / FPS).toFixed(4), a1 = ((firstAlt + na) / FPS).toFixed(4);
+    ff.push('-filter_complex', `[1:a]atrim=start=${a0}:end=${a1},asetpts=PTS-STARTPTS[c];[1:a]asetpts=PTS-STARTPTS[m];[c][m]concat=n=2:v=0:a=1[a]`, '-map', '0:v', '-map', '[a]');
+  }
   ff.push('-vf', 'scale=1080:1920:flags=lanczos,format=yuv420p', '-c:v', 'libx264', '-profile:v', 'high', '-preset', 'medium', '-crf', '20', '-r', String(FPS), '-movflags', '+faststart');
   if (wavB64) ff.push('-c:a', 'aac', '-b:a', '160k', '-ar', '48000', '-shortest');
   ff.push(mp4);
   execFileSync('ffmpeg', ff, { stdio: 'inherit' });
   fs.writeFileSync(path.join(OUT, name + '.txt'), R.post + '\n');
   fs.rmSync(tmp, { recursive: true, force: true });
-  console.log(`できた: ${mp4}（${(n / FPS).toFixed(1)}秒・${R.type}「${R.neta}」）`);
+  console.log(`できた: ${mp4}（${((n + na) / FPS).toFixed(1)}秒・冒頭${(na / FPS).toFixed(1)}秒・${R.type}「${R.neta}」）`);
 })().catch((e) => { console.error(e); process.exit(1); });
