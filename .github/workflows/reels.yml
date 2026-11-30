@@ -1,0 +1,106 @@
+# 毎日19時（日本時間）に、その日のリールを作ってインスタに投稿する
+#   予定は reels/plan.json（node tools/reel-plan.js で作る）
+#   鍵（Settings → Secrets）：IG_USER_ID・IG_TOKEN（インスタ）、GH_PAT（インスタの鍵の延長を保存する。なくても動く）
+#   鍵がないうちは、動画を作るところまで（できた動画は Actions の「Artifacts」から見られる）
+name: 毎日のリール
+on:
+  schedule:
+    - cron: '0 10 * * *'
+  workflow_dispatch:
+    inputs:
+      day:
+        description: '何日目を作るか（空なら今日）'
+        required: false
+      post:
+        description: 'インスタに投稿する'
+        type: boolean
+        default: true
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+jobs:
+  make:
+    runs-on: ubuntu-latest
+    outputs:
+      day: ${{ steps.day.outputs.day }}
+      date: ${{ steps.day.outputs.date }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: 今日は何日目か
+        id: day
+        run: |
+          node -e '
+            const plan = require("./reels/plan.json");
+            const today = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+            const want = process.env.DAY ? +process.env.DAY : null;
+            const r = plan.find((p) => want ? p.day === want : p.date === today);
+            if (!r) { console.log("今日は予定がありません"); process.exit(0); }
+            require("fs").appendFileSync(process.env.GITHUB_OUTPUT, `day=${r.day}\ndate=${r.date}\n`);
+            console.log(`${r.date}（${r.day}日目）${r.type}「${r.neta}」`);
+          '
+        env:
+          DAY: ${{ inputs.day }}
+      - name: 日本語の字と、動画の道具を入れる
+        if: steps.day.outputs.day
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq fonts-noto-cjk ffmpeg > /dev/null
+          npm install --no-save playwright@1.49.1 > /dev/null
+      - name: リールを作る
+        if: steps.day.outputs.day
+        run: |
+          node tools/serve.js > /dev/null 2>&1 &
+          for i in 1 2 3; do node tools/reel.js ${{ steps.day.outputs.day }} --url=http://localhost:8123/ --out=reels/out && break; echo "やり直し $i"; done
+          ls -la reels/out
+      - uses: actions/upload-artifact@v4
+        if: steps.day.outputs.day
+        with:
+          name: reel-${{ steps.day.outputs.date }}
+          path: reels/out/*.mp4
+          retention-days: 14
+      - name: 公開ページに動画を置く準備
+        if: steps.day.outputs.day
+        run: |
+          bash tools/build-site.sh
+          mkdir -p _site/reels && cp reels/out/*.mp4 _site/reels/
+      - uses: actions/upload-pages-artifact@v3
+        if: steps.day.outputs.day
+        with:
+          path: _site
+  publish:
+    needs: make
+    if: needs.make.outputs.day
+    runs-on: ubuntu-latest
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - id: deployment
+        uses: actions/deploy-pages@v4
+      - name: インスタに投稿する
+        if: github.event_name == 'schedule' || inputs.post
+        env:
+          IG_USER_ID: ${{ secrets.IG_USER_ID }}
+          IG_TOKEN: ${{ secrets.IG_TOKEN }}
+        run: |
+          D=${{ needs.make.outputs.date }}; N=$(printf %02d ${{ needs.make.outputs.day }})
+          node tools/reel-post.js ${{ needs.make.outputs.day }} "https://kensho-goto.github.io/yoroyoro-otsukai/reels/${D}_d${N}.mp4"
+      - name: インスタの鍵を延ばす（月曜だけ。60日で切れるため）
+        env:
+          IG_TOKEN: ${{ secrets.IG_TOKEN }}
+          GH_TOKEN: ${{ secrets.GH_PAT }}
+        run: |
+          if [ -z "$IG_TOKEN" ] || [ -z "$GH_TOKEN" ] || [ "$(TZ=Asia/Tokyo date +%u)" != "1" ]; then echo "今日は延ばさない"; exit 0; fi
+          NEW=$(curl -fsS "https://graph.instagram.com/refresh_access_token?grant_type=ig_refresh_token&access_token=$IG_TOKEN" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const j=JSON.parse(s);if(!j.access_token)process.exit(1);process.stdout.write(j.access_token)})')
+          echo "::add-mask::$NEW"
+          gh secret set IG_TOKEN --repo "$GITHUB_REPOSITORY" --body "$NEW"
+          echo "鍵を延ばしました"
