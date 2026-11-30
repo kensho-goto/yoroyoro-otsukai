@@ -1,0 +1,88 @@
+// 90日のリールの予定を reels/plan.json に書く（スプレッドシートの「90日のリール予定」と同じ並び）
+//   使い方: node tools/reel-plan.js [はじめる日 2026-12-03]
+const fs = require('fs');
+const path = require('path');
+
+const START = process.argv[2] || '2026-12-03';
+const GAGS = [
+  ['crush', 'ぺしゃんこ', '空から何かが…'], ['shatter', 'こなごな', 'カチーンと かたまって…'], ['stuck', 'さかさまに ささる', 'ポーンと とんで…'],
+  ['bury', 'うまる', '地面が やわらかいと…'], ['star', 'お星さまになる', 'いきおいよく とぶと…'], ['screen', 'がめんに ベチャッ', 'こっちに とんでくると…'],
+  ['stone', 'いしになる', 'かたまって うごけないと…'], ['freeze', 'カチコチ', 'さむい日は…'], ['melt', 'とろける', 'あつい日は…'],
+  ['soul', 'たましいが ぬける', 'ころんだ ショックで…'], ['zap', 'まっくろこげ', 'ゴロゴロ…ピカッ'], ['bird', 'とりに さらわれる', '空から 大きなかげが…'],
+  ['balloon', 'ふうせん', 'ぷくーっと…'], ['bounce', 'スーパーボール', 'はずんで はずんで…'], ['drill', 'ドリルで ちていへ', 'くるくる回って…'],
+  ['purin', 'プリンに うもれる', '大きな プリンが…'], ['fart', 'おならで ぶっとぶ', 'おなかに 力が入ると…'], ['trap', 'おとしあな', '地面が パカッと…'],
+  ['sleep', 'ねちゃう', 'つかれていると…'], ['ufo', 'UFOに さらわれる', '夜空に あやしい光が…'], ['cats', 'ねこまみれ', 'ねこが すきな においが…'],
+  ['tornado', 'たつまき', 'つよい風が…'], ['flower', 'お花になる', 'たねみたいに うまると…'], ['shrink', 'ちっちゃくなる', 'ちぢんで…'],
+  ['log', 'かわりみの術', 'ドロンと…'], ['roll', 'ころころ ころがる', 'まるくなって…'], ['plane', 'かみひこうき', 'ペラペラに なって…'],
+  ['jelly', 'プリンになる', 'ぷるぷるして…'], ['snowball', 'ゆきだま', 'さむい坂で…'],
+];
+const OBJS = [['tarai', 'タライ'], ['kinko', '金庫'], ['weight', '10tのおもり'], ['piano', 'ピアノ'], ['suika', 'スイカ'], ['pot', '植木ばち'],
+  ['tofu', 'とうふ'], ['daikon', '大根'], ['ramen', 'ラーメン'], ['cake', 'ケーキ'], ['ball', 'ボール']];
+const MAKING = [
+  ['ひとりでゲームを作っています', ['ひとりで ゲームを作っています', 'プリンを とどけるだけ', 'なのに ぜんぜん とどかない']],
+  ['ころび方を29種類つくった話', ['ころび方を 29種類 作りました', 'ぜんぶ 見た人は まだいません', 'あなたは いくつ 見られる？']],
+  ['プリンがゆれる仕組み', ['プリンは 本当に ゆれています', '速く歩くほど ぐらぐら', 'ゆれすぎると…']],
+  ['ジャンプ連打をつぶした話', ['ジャンプ連打で 進めてしまう', 'ので つかれるように しました', '跳びすぎると ハァハァ…']],
+  ['届け先の人の声の作り方', ['届け先の人は しゃべります', 'でも 言葉じゃなくて', 'ごにょごにょ 声です']],
+  ['いちばん苦労したころび方', ['いちばん 苦労した ころび方', '作るのに 3日かかりました', 'さて どれでしょう']],
+  ['みんなの声で直したところ', ['遊んだ人の声で 直しました', 'むずかしすぎる と言われて', '…少しだけ やさしくしました']],
+  ['ボツになったころび方', ['ボツになった ころび方が', 'たくさん あります', 'いつか 出すかも']],
+  ['おうちの作り方', ['届け先の おうちは 15軒', 'ぜんぶ 手で描いています', '見たことない おうち ある？']],
+  ['つぎに足すもの', ['つぎに 足すものを', 'コメントで 決めます', 'ほしい ころび方は？']],
+  ['1か月つづけてわかったこと', ['毎日 投稿して 1か月', 'いちばん 見られたのは', 'やっぱり ころぶ動画でした']],
+  ['2か月つづけてわかったこと', ['毎日 投稿して 2か月', 'コメント ありがとうございます', 'ぜんぶ 読んでいます']],
+  ['90日つづけてわかったこと', ['毎日 投稿して 90日', 'ここまで 見てくれて ありがとう', 'これからも ころびます']],
+];
+const WEEK = {
+  1: ['quiz', 'near', 'zukan', 'daily', 'drop', 'near', 'making'],
+  2: ['quiz', 'zukan', 'near', 'quiz', 'drop', 'daily', 'making'],
+  3: ['quiz', 'redo', 'zukan', 'near', 'redo', 'drop', 'making'],
+};
+const PHASE = { 1: '1か月目：ためす', 2: '2か月目：当たりをふやす', 3: '3か月目：のばす' };
+const TAGS = '#ヨロヨロおつかい #個人開発 #インディーゲーム #スマホゲーム #ブラウザゲーム';
+const PLAY = '▶ プロフィールのリンクから、無料ですぐ遊べます（登録なし）';
+const NEAR_STOP = [1.1, 0.6, 1.8, 0.45, 1.4];
+
+const day0 = new Date(START + 'T00:00:00Z');
+const ymd = (d) => d.toISOString().slice(0, 10);
+let g = 0, o = 0, mk = 0, nr = 0, re = 0, zk = 0;
+const plan = [];
+for (let d = 1; d <= 90; d++) {
+  const ph = d <= 30 ? 1 : d <= 60 ? 2 : 3;
+  const kind = WEEK[ph][(d - 1) % 7];
+  const date = ymd(new Date(day0.getTime() + (d - 1) * 864e5));
+  const r = { day: d, date, phase: PHASE[ph], seed: d * 101 + 7, stage: 4 + ((d * 5) % 14) };
+  if (kind === 'quiz') {
+    const [id, name, hint] = GAGS[g++ % GAGS.length];
+    Object.assign(r, { type: 'ころび芸', how: 'クイズ（このあとどうなる？）', neta: name, gag: id, reveal: name, hook: hint,
+      text: 'このあと どうなると思う？ 予想をコメントで。答えは最後に' });
+  } else if (kind === 'zukan') {
+    const [id, name] = GAGS[g++ % GAGS.length]; zk++;
+    Object.assign(r, { type: 'ころび芸', how: '図鑑（No.をつけて続ける）', neta: name, gag: id, reveal: name, hook: `ころび方図鑑 No.${zk}`,
+      text: `ころび方図鑑 No.${zk}「${name}」。ころび方は全部で29種類。あなたはいくつ見た？ 続きはフォローで` });
+  } else if (kind === 'drop') {
+    const [v, name] = OBJS[o++ % OBJS.length];
+    Object.assign(r, { type: 'ころび芸', how: '落ちてくる物', neta: `${name}が落ちてくる`, gag: 'crush', gagv: v, reveal: `${name}！`, hook: `空から 何かが…`,
+      text: `空から${name}が…。つぎは何が落ちてくる？ リクエストをコメントで` });
+  } else if (kind === 'near') {
+    Object.assign(r, { type: 'あと少し', how: 'くやしい1本', neta: 'おうちの手前でころぶ', stopAt: NEAR_STOP[nr++ % NEAR_STOP.length], stage: 4 + (d % 4),
+      hook: 'おうちまで…', text: 'これはくやしい…。あなたならクリアできる？' });
+  } else if (kind === 'daily') {
+    Object.assign(r, { type: '今日のコース', how: '挑戦（1回でクリアできる？）', neta: 'その日の「今日のコース」', hook: '今日のコース、1回でクリアできる？',
+      text: '毎日コースが変わります。何回でクリアできたかコメントで' });
+  } else if (kind === 'making') {
+    const [t, lines] = MAKING[mk++ % MAKING.length];
+    Object.assign(r, { type: '作り方', how: '開発日記', neta: t, hook: lines[0], lines, text: `ひとりで作っているゲームです。${t}。感想・ほしいころび方をコメントで` });
+  } else {
+    re++;
+    const [id, name, hint] = GAGS[g++ % GAGS.length];
+    Object.assign(r, { type: 'ころび芸', how: '出し直し（よく見られた型をもう一度）', neta: name, gag: id, reveal: name, hook: hint,
+      text: 'このあと どうなると思う？ 予想をコメントで' });
+  }
+  r.post = `${r.text}\n\n${PLAY}\n\n${TAGS}`;
+  plan.push(r);
+}
+const out = path.join(__dirname, '../reels/plan.json');
+fs.mkdirSync(path.dirname(out), { recursive: true });
+fs.writeFileSync(out, JSON.stringify(plan, null, 1) + '\n');
+console.log(`reels/plan.json に ${plan.length}日分（${plan[0].date}〜${plan[plan.length - 1].date}）`);
