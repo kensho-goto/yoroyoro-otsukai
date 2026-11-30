@@ -24,7 +24,7 @@
   const pickOne = (a) => a[Math.floor(Math.random() * a.length)];
   // この回で起きたこと（ずかんに新しく入ったもの・拾ったおたから・金のプリンの日・テスト用の強制）
   let runNew = [], runTreasure = 0, runMedals = 0, goldDay = false, boxes = [];
-  const force = {}; // テスト用：{ rare, wind, gold }
+  const force = {}; // テスト用：{ rare, wind, gold, quiet（頭の上のひとことを出さない＝リールの撮影） }
   const CL = window.YoroCloset, DY = window.YoroDays;
   const GA = window.YoroGacha || { COST: 5, medals: 0, addMedals() {}, canPull: () => false, worn: () => ({}), effects: () => ({ jump: 1, wind: 1, speed: 0, balance: 1, pudding: 1 }), ITEMS: [], RARITY: {}, SLOTS: {}, count: () => ({ got: 0, total: 0 }), has: () => false, renderEquip() {} };
   // ミッション（ステージごとの小さなお題）。mis＝このステージのお題・mst＝この道で数えたもの
@@ -1703,7 +1703,7 @@
   }
 
   const pops = []; // 頭の上に出る ひとこと
-  function pop(text, color) { pops.push({ text, color, t0: performance.now() }); if (pops.length > 3) pops.shift(); }
+  function pop(text, color) { if (force.quiet) return; pops.push({ text, color, t0: performance.now() }); if (pops.length > 3) pops.shift(); }
   function drawPops() {
     if (!S.char) return;
     const now = performance.now(), p = S.char.head.getPosition();
