@@ -285,7 +285,7 @@
     CLIP.reset();
     goldDay = force.gold != null ? !!force.gold : (mode === 'daily' ? DY.rng(0)() : Math.random()) < 0.03; // ごくたまに「金のプリンの日」
     if (goldDay) noteNew(ZK.mark('event', 'goldday'), jaen('できごと「金のプリンの日」', 'Event: Golden Pudding Day'));
-    tutSteps = 0; loadLevel(mode === 'daily' ? dailyStage() : stageNow); pops.length = 0; elapsed = 0; runDist = 0; passedBest = false; nextMile = 50; game.spawn(0); showOnly(null); snd.play(goldDay ? 'event' : 'start'); snd.bgm(true);
+    tutSteps = 0; loadLevel(mode === 'daily' ? dailyStage() : stageNow); if (window.yoroTrack) yoroTrack('run_start', { stage: level, mode }); pops.length = 0; elapsed = 0; runDist = 0; passedBest = false; nextMile = 50; game.spawn(0); showOnly(null); snd.play(goldDay ? 'event' : 'start'); snd.bgm(true);
   }
   const retry = () => restart();
   // 届け先の人の声（言葉ではなく「ごにょごにょ」。人ごとに高さ・くせが変わる）
@@ -303,6 +303,7 @@
     noteNew(ZK.mark('face', `${waiter.id}.happy`), jaen(`${waiter.name}の「にっこり」顔`, `${poss(waiter.name)} happy face`, `${waiter.name}的「开心」表情`));
     faceNow = 'happy'; faceT0 = performance.now();
     snd.play('clear'); snd.bgm(false); confetti(); speak(waiter, 'happy', goalSay, 1.1); // ファンファーレのあとに よろこぶ声
+    if (window.yoroTrack) yoroTrack('stage_clear', { stage: level, mode, time: Math.round(elapsed) });
     fails = 0;
     const misMedal = MI.finish(mis); paintMis();
     const cBonus = look.carry.bonus || 0; CL.addDelivered(look.carry.id);
@@ -1789,6 +1790,7 @@
         if (ev.type === 'clear') continue; // 届けたときの音は deliver() で鳴らす
         else if (ev.type === 'fall' || ev.type === 'pudding' || ev.type === 'timeup') {
           snd.bgm(false); snd.play(ev.type);
+          if (window.yoroTrack) yoroTrack('run_fail', { stage: level, mode, reason: S.fallReason || ev.type, time: Math.round(elapsed) });
           if (S.char) {
             const tp = S.char.torso.getPosition(); puff(tp.x, game.groundHeightAt(tp.x), 14, true); shakeA = 14;
             if (ev.type === 'pudding') { const tr = S.char.tray.getPosition(); splat(tr.x, tr.y + 0.1); }

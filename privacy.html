@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#8fd3ff">
+<link rel="icon" type="image/png" href="img/icon-192.png">
+<title>データの扱いについて｜ヨロヨロおつかい</title>
+<style>
+  :root { --ink: #3b2a1e; --sky: #8fd3ff; --pudding: #ffd23a; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--sky); color: var(--ink); font-family: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", system-ui, sans-serif; line-height: 1.8; }
+  main { max-width: 640px; margin: 0 auto; padding: 32px 16px 48px; }
+  .paper { background: #fff; border: 3px solid var(--ink); border-radius: 14px; padding: 24px 20px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  h2 { font-size: 16px; margin: 24px 0 4px; }
+  p, li { font-size: 15px; margin: 4px 0; }
+  ul { padding-left: 1.2em; margin: 4px 0; }
+  .muted { opacity: .7; font-size: 13px; }
+  button { font: inherit; font-weight: 700; color: var(--ink); background: var(--pudding); border: 3px solid var(--ink); border-radius: 12px; padding: 10px 18px; margin-top: 8px; cursor: pointer; }
+  #state { font-weight: 700; }
+  a { color: #1a5fb4; }
+  .back { display: inline-block; margin-top: 20px; }
+  [data-l="en"] { display: none; }
+  html[lang="en"] [data-l="ja"] { display: none; }
+  html[lang="en"] [data-l="en"] { display: block; }
+</style>
+</head>
+<body>
+<main>
+  <div class="paper">
+    <div data-l="ja">
+      <h1>データの扱いについて</h1>
+      <p class="muted">ヨロヨロおつかい（個人で作っているゲームです）</p>
+      <h2>何を数えているか</h2>
+      <p>ゲームをよくするために、Google アナリティクスで次のことを数えています。</p>
+      <ul>
+        <li>ページを開いた・遊び始めた・クリアした・どこで転んだか</li>
+        <li>どのページやSNSの投稿から来たか</li>
+        <li>国や地域（市くらいまで）、スマホかパソコンか、ことば、また来たか</li>
+      </ul>
+      <h2>数えていないこと</h2>
+      <ul>
+        <li>名前・メールアドレス・電話番号など、あなたがだれか分かる情報</li>
+        <li>広告のための ひも付け（Google シグナル・広告のパーソナライズは使っていません）</li>
+      </ul>
+      <p>数えた結果は、まとめた数（何人・何回）として見るだけです。Google アナリティクスのしくみは <a href="https://policies.google.com/technologies/partner-sites?hl=ja" target="_blank" rel="noopener">Google のページ</a> にあります。</p>
+      <h2>数えないようにする</h2>
+      <p>このボタンを押すと、この端末では数えなくなります（ゲームはそのまま遊べます）。</p>
+      <p>いまの状態：<span id="state"></span></p>
+      <button type="button" id="toggle"></button>
+      <h2>ゲームの記録</h2>
+      <p>ステージ・ずかん・きせかえなどの記録は、あなたの端末の中にだけ保存しています。外には送っていません。</p>
+      <a class="back" href="./">← ゲームにもどる</a>
+    </div>
+    <div data-l="en">
+      <h1>About your data</h1>
+      <p class="muted">Yoroyoro Errand (a game made by one person)</p>
+      <h2>What we count</h2>
+      <p>To make the game better, we use Google Analytics to count:</p>
+      <ul>
+        <li>Page opens, runs started, stages cleared, and how runs ended</li>
+        <li>Which page or social post you came from</li>
+        <li>Country/region (about city level), phone or computer, language, and whether you came back</li>
+      </ul>
+      <h2>What we don't collect</h2>
+      <ul>
+        <li>Your name, email, phone number, or anything that tells us who you are</li>
+        <li>Ad linking (Google signals and ad personalization are turned off)</li>
+      </ul>
+      <p>We only look at totals. See <a href="https://policies.google.com/technologies/partner-sites" target="_blank" rel="noopener">how Google uses data</a>.</p>
+      <h2>Turn counting off</h2>
+      <p>Press this button to stop counting on this device. The game still works.</p>
+      <p>Now: <span id="stateEn"></span></p>
+      <button type="button" id="toggleEn"></button>
+      <h2>Your game progress</h2>
+      <p>Stages, album and outfits are saved only on your device. They are not sent anywhere.</p>
+      <a class="back" href="./">← Back to the game</a>
+    </div>
+  </div>
+</main>
+<script>
+(function () {
+  const q = new URLSearchParams(location.search).get('lang');
+  let saved = null; try { saved = localStorage.getItem('yoro.lang'); } catch (e) {}
+  const lang = q || saved || (navigator.language || 'ja');
+  if (!/^ja/.test(lang)) document.documentElement.lang = 'en';
+  const KEY = 'yoro.noTrack';
+  const get = () => { try { return localStorage.getItem(KEY) === '1'; } catch (e) { return false; } };
+  function paint() {
+    const off = get();
+    document.getElementById('state').textContent = off ? '数えていない' : '数えている';
+    document.getElementById('toggle').textContent = off ? '数えるようにもどす' : '数えないようにする';
+    document.getElementById('stateEn').textContent = off ? 'Not counting' : 'Counting';
+    document.getElementById('toggleEn').textContent = off ? 'Turn counting back on' : 'Turn counting off';
+  }
+  function flip() { try { if (get()) localStorage.removeItem(KEY); else localStorage.setItem(KEY, '1'); } catch (e) {} paint(); }
+  document.getElementById('toggle').onclick = flip;
+  document.getElementById('toggleEn').onclick = flip;
+  paint();
+})();
+</script>
+</body>
+</html>
