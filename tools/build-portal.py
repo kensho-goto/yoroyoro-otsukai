@@ -32,6 +32,9 @@ drop(r'<meta property="og:url"[^>]*>\s*')
 drop(r'<meta property="og:image"[^>]*>\s*')
 drop(r'<meta name="twitter:card"[^>]*>\s*')
 drop(r'<link rel="manifest"[^>]*>\s*')
+# ゲームサイトの版では数えない（サイトが自分で数える。外へ送らない決まり）
+drop(r'<script src="src/track\.js[^"]*"></script>\s*')
+drop(r'<a class="privacy"[^>]*>.*?</a>')
 s = s.replace("window.BUILD = 'dev'", "window.BUILD = 'portal'")
 s = s.replace('?v=dev', '?v=' + ver)
 s = s.replace('<script src="src/i18n.js', SDK + '\n<script src="src/portal.js?v=' + ver + '"></script>\n<script src="src/i18n.js', 1)
@@ -55,7 +58,7 @@ if 'class="boot"' not in s:
 open(OUT + '/index.html', 'w', encoding='utf-8').write(s)
 
 for f in sorted(os.listdir('src')):
-    if f.endswith('.js'):
+    if f.endswith('.js') and f != 'track.js':
         shutil.copy('src/' + f, OUT + '/src/' + f)
 shutil.copy('vendor/planck.min.js', OUT + '/vendor/planck.min.js')
 for f in ['icon-192.png', 'icon-512.png', 'apple-touch-icon.png']:

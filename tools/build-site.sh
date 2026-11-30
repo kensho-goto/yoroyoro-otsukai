@@ -6,7 +6,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 rm -rf _site
 mkdir _site
-cp -r index.html robots.txt manifest.webmanifest src vendor img _site/
+cp -r index.html privacy.html robots.txt manifest.webmanifest src vendor img _site/
 # 新しい版をすぐ見せる：ファイル名に版の印をつけ、今の版を version.json に書く
 V=${GITHUB_SHA:-$(git rev-parse HEAD)}
 V=${V:0:7}
