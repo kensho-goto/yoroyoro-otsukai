@@ -500,11 +500,28 @@
   function showTitleRank() { RANK.render($('titleRank'), { list: RANK.list(), idx: -1 }); }
 
   let shownEnd = false;
+  const AG = window.YoroAngry; let ang = null; // 怒り芸（転んだあと、待っている人が出てきて体で怒る。angry.js）
+  function startAngry(r) {
+    ang = null; if (!AG || !S.char) return;
+    try {
+      const pk = AG.pick(r.mood, fails, waiter, { act: force.act, ent: force.ent });
+      ang = Object.assign(Object.create(GAPI), pk, { who: waiter, mood: r.mood, t0: performance.now(), t: 0, dt: 0, st: {}, fired: new Set(),
+        body: (x, y, face, pose) => drawWaiter(x, y, waiter, face, pose),
+        stand() { // 主人公の右に立つ（画面の右はしから出ない・結果の板にかからない）
+          const tx = gag && gag.cam ? gag.cam[0] : S.char.torso.getPosition().x, wx = tx + 1.35, [X, Y] = W2S(wx, game.groundHeightAt(wx));
+          return [Math.min(X, W - scale * 0.75), Y];
+        },
+        hero() { const hp = S.char.head.getPosition(); return W2S(hp.x, hp.y); },
+        dust(X, Y, n = 6) { puff(cam.x + (X - W * ancX) / scale, cam.y - (Y - H * anc) / scale, n, false); },
+      });
+    } catch (e) { console.warn('angry', e); ang = null; }
+  }
   function onFall() {
     const left = Math.max(0, stage.goal - S.bestX);
     fails++;
     const r = WT.reaction(waiter, { reason: S.fallReason, fails, left, item: itemName() });
     faceNow = r.face; faceT0 = performance.now(); speak(waiter, r.mood, r.say);
+    startAngry(r);
     const fr = ZK.FALLS.find((f) => f.id === S.fallReason);
     if (fr) noteNew(ZK.mark('fall', fr.id), jaen(`ころび方「${fr.name}」`, `Fall: ${fr.name}`, `摔法：${fr.name}`));
     const gagName = gag && gag.def.name ? GG.nameOf(gag.def, gag.v) : '';
@@ -1225,9 +1242,13 @@
     drawWaiter(gx - s * 1.32, gy, who, face); // ゴールの線の先・ドアの前に立つ
   }
   // 待っている人：主人公と同じ線の太さで、体と手足をかく。気持ちで手の動きが変わる
-  function drawWaiter(wx, wy, who, face) {
-    const s = scale, t = performance.now() / 1000;
-    ctx.save(); ctx.lineWidth = 3; ctx.strokeStyle = '#3b2a1e'; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  function drawWaiter(wx, wy, who, face, pose) {
+    const s = scale, t = performance.now() / 1000, po = pose || {};
+    ctx.save();
+    if (pose) { // 怒り芸：足もとを中心に、かたむく・大きくなる・ちぢむ・向きを変える
+      ctx.translate(wx, wy); if (po.lean) ctx.rotate(po.lean); ctx.scale((po.sx || 1) * (po.mirror ? -1 : 1), po.sy || 1); ctx.translate(-wx, -wy);
+    }
+    ctx.lineWidth = 3; ctx.strokeStyle = '#3b2a1e'; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
     const limb = (x, y, len, ang, w, col) => { ctx.save(); ctx.translate(x, y); ctx.rotate(ang); ctx.fillStyle = col; roundRect(-w / 2, -w / 2, w, len + w / 2, w / 2); ctx.fill(); ctx.stroke(); ctx.restore(); };
     if (who.animal) { // すわっている ねこ・犬（しっぽをふる）
       const col = who.hair, wag = Math.sin(t * (face === 'happy' ? 14 : 4)) * 0.5;
@@ -1235,21 +1256,23 @@
       ctx.fillStyle = col; ctx.beginPath(); ctx.ellipse(wx, wy - s * 0.28, s * 0.3, s * 0.3, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       ctx.fillStyle = tone(col, 1.35); ctx.beginPath(); ctx.ellipse(wx, wy - s * 0.24, s * 0.15, s * 0.2, 0, 0, Math.PI * 2); ctx.fill();
       for (const dx of [-0.12, 0.12]) { ctx.fillStyle = col; roundRect(wx + s * (dx - 0.06), wy - s * 0.22, s * 0.12, s * 0.22, s * 0.05); ctx.fill(); ctx.stroke(); }
-      WT.drawFace(ctx, who, face, wx, wy - s * 0.72, s * 0.26, t);
+      if (po.back) { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(wx, wy - s * 0.72, s * 0.26, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
+      else WT.drawFace(ctx, who, face, wx, wy - s * 0.72, s * 0.26, t);
       ctx.restore(); return;
     }
     const shirt = who.body || SHIRTS[who.id] || '#7bb7e8', pants = who.id === 'ghost' ? null : tone(shirt, 0.55);
     const hipY = wy - s * 0.5, shY = wy - s * 1.0;
     if (pants) { // 足とくつ
       for (const dx of [-0.08, 0.08]) {
-        limb(wx + s * dx, hipY, s * 0.42, 0, s * 0.13, pants);
+        limb(wx + s * dx, hipY, s * 0.42, (po.legs || 0) * (dx < 0 ? 1 : -1), s * 0.13, pants);
         ctx.fillStyle = '#3b2a1e'; roundRect(wx + s * dx - s * 0.08, wy - s * 0.07, s * 0.2, s * 0.08, s * 0.04); ctx.fill();
       }
     }
     // 手（気持ちで動き）
     const arm = (side) => {
       let a; // 0 = まっすぐ下
-      if (face === 'happy') a = side * (2.6 + Math.sin(t * 12 + side) * 0.35);
+      if (po.arm) a = side * po.arm[side < 0 ? 0 : 1];
+      else if (face === 'happy') a = side * (2.6 + Math.sin(t * 12 + side) * 0.35);
       else if (face === 'wait') a = side < 0 ? -(2.4 + Math.sin(t * 5) * 0.4) : 0.15;
       else if (face === 'angry') a = side * 0.9;
       else if (face === 'cry' || face === 'sad') a = side * 0.12;
@@ -1262,7 +1285,15 @@
     if (who.id === 'ghost') { ctx.beginPath(); ctx.moveTo(wx - s * 0.26, shY); ctx.lineTo(wx - s * 0.3, wy - s * 0.1); for (let i = 0; i < 4; i++) ctx.quadraticCurveTo(wx - s * 0.3 + (i + 0.5) * s * 0.15, wy + s * (i % 2 ? 0.02 : -0.2), wx - s * 0.3 + (i + 1) * s * 0.15, wy - s * 0.1); ctx.lineTo(wx + s * 0.26, shY); ctx.closePath(); ctx.fill(); ctx.stroke(); }
     else { roundRect(wx - s * 0.24, shY, s * 0.48, s * 0.56, s * 0.14); ctx.fill(); ctx.stroke(); }
     arm(-1);
-    WT.drawFace(ctx, who, face, wx, shY - s * 0.26, s * 0.27, t);
+    const hx = wx, hy = shY - s * 0.26;
+    ctx.save(); ctx.translate(hx, hy); if (po.head) ctx.rotate(po.head); if (po.faceSx) ctx.scale(po.faceSx, 1); ctx.translate(-hx, -hy);
+    if (po.back) { // うしろ向き：頭は髪だけ
+      ctx.fillStyle = who.hair || '#3b2a1e'; ctx.beginPath(); ctx.arc(hx, hy, s * 0.29, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      if (who.style === 'bun') { ctx.beginPath(); ctx.arc(hx, hy - s * 0.3, s * 0.1, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
+      if (who.style === 'twin') for (const d of [-1, 1]) { ctx.beginPath(); ctx.ellipse(hx + d * s * 0.29, hy + s * 0.07, s * 0.08, s * 0.14, d * 0.3, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
+    } else WT.drawFace(ctx, who, face, hx, hy, s * 0.27, t);
+    if (po.red || po.white) { ctx.globalAlpha = 0.45 * (po.red || 1); ctx.fillStyle = po.white ? '#b9c8ff' : '#ff2a1a'; ctx.beginPath(); ctx.arc(hx, hy, s * 0.28, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1; }
+    ctx.restore();
     ctx.restore();
   }
   // ふきだし（世界の座標 x,y の上に）
@@ -1850,7 +1881,8 @@
       if (gag) { const t = (now - gag.t0) / 1000; gag.dt = Math.min(0.05, Math.max(0, t - gag.t)); gag.t = t; if (!gag.pic && gag.t >= (gag.def.peak || 1)) { gag.pic = true; gag.wantPic = true; } }
       if (S.status === 'fallen' && (gag ? gag.t >= gag.def.dur || gag.skip : S.frame - S.fallFrame > 36)) {
         if (!shownEnd) { shownEnd = true; onFall(); }
-      } else if (S.status === 'play') { shownEnd = false; gag = null; }
+      } else if (S.status === 'play') { shownEnd = false; gag = null; ang = null; }
+      if (ang) { const t = (now - ang.t0) / 1000; ang.dt = Math.min(0.05, Math.max(0, t - ang.t)); ang.t = t; }
     }
     const onTitle = ui.title.classList.contains('show');
     zoom += ((gag ? gag.def.zoom || 1.3 : 1) - zoom) * 0.07; if (Math.abs(zoom - 1) < 0.002) zoom = 1; scale = baseScale * zoom;
@@ -1879,6 +1911,7 @@
       drawChar(); ctx.restore();
     } else if (!(gag && gag.hide)) drawChar();
     gagRun('draw');
+    if (ang && ui.fail.classList.contains('show')) { try { AG.draw(ang); } catch (e) { console.warn('angry', ang.act && ang.act.id, e); ang = null; } }
     drawParts(false);
     if (!gag) drawDizzy();
     drawCharge();
@@ -1931,5 +1964,5 @@
   document.addEventListener('visibilitychange', () => { if (!document.hidden) checkVersion(); });
   if (window.YP) YP.ready.then(() => YP.loaded()); // ゲームサイトに「読みこみ終わり」を知らせる
   // テスト用（自動操作で動作確認するため）
-  window.__yoro = { get game() { return game; }, get boxes() { return boxes; }, get mode() { return mode; }, force, openCloset, closeCloset, openGacha, closeGacha, GA, start, retry, restart, nextStage, loadLevel, pause, resume, openZukan, closeZukan, recover, get mis() { return mis; }, get mst() { return mst; } };
+  window.__yoro = { angry(o = {}) { force.act = o.act; force.ent = o.ent; startAngry({ mood: o.mood || 'angry' }); }, get game() { return game; }, get boxes() { return boxes; }, get mode() { return mode; }, force, openCloset, closeCloset, openGacha, closeGacha, GA, start, retry, restart, nextStage, loadLevel, pause, resume, openZukan, closeZukan, recover, get mis() { return mis; }, get mst() { return mst; } };
 })();
