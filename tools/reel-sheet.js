@@ -36,7 +36,17 @@ const rows = plan.map((r) => {
     body = (r.lines || [r.hook]).map((l, i) => (i ? l : `${PRE} ${l}`)).join(' → ');
     end = '（さいごの字幕のまま、ころんで終わる）';
   }
+  if (r.style === 'game' && r.type !== '作り方') { // ゲーム画面の作りは字幕を出さない
+    open = '（字幕なし）ころぶ瞬間に ドンと寄る';
+    body = '◀◀ まきもどし → 歩くところから（指で押すあとが見える）';
+    end = '（字幕なし）ゲームの失敗の画面で終わる';
+  } else if (r.style === 'game') {
+    open = '（字幕なし）ころぶ瞬間に ドンと寄る';
+    body = body.replace(PRE + ' ', '◀◀ まきもどし → ');
+    end = '（字幕は話の最後のまま）ゲームの失敗の画面で終わる';
+  }
   const [text, , tags] = r.post.split('\n\n');
-  return [r.day, r.date, r.type, r.how, sceneOf(r), open, body, end, text, tags, r.stage];
+  const style = r.style === 'game' ? 'ゲーム画面' : '字幕つき';
+  return [r.day, r.date, r.type, r.how, sceneOf(r), open, body, end, text, tags, r.stage, style];
 });
 process.stdout.write(JSON.stringify(rows));

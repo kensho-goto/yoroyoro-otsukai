@@ -25,6 +25,8 @@ const R = plan.find((p) => p.day === DAY);
 if (!R) throw new Error('予定がない日: ' + DAY);
 
 const FPS = 30;
+// 動画の作り：game＝ゲーム画面そのまま（字幕なし・指のあと・ドンと寄る→まきもどし→本編→失敗の画面）／ cap＝字幕つき（前からの作り）
+const GAME = R.style === 'game';
 const TICK = 1000 / 60;
 
 // ページの中に入れる「外から進める時計」
@@ -79,6 +81,18 @@ const CAPTION_CSS = `
 #reelCap .sub { font-size: 18px; display: block; margin-top: 10px; -webkit-text-stroke: 5px #3b2a1e; }
 #sndBtn, .finger, #hint, #mis, .meters { display: none !important; } /* ゲームの案内は字幕と重なるので隠す */
 `;
+// ゲーム画面の作り：ゲームの表示は残す（ぐらぐらメーターも）。指が押しているところに丸を出す
+const GAME_CSS = `
+#reelCap { position: fixed; left: 0; right: 0; top: 23%; z-index: 50; text-align: center; pointer-events: none; padding: 0 18px;
+  font-family: 'Dela Gothic One', 'Hiragino Sans', sans-serif; color: #fff; line-height: 1.25;
+  -webkit-text-stroke: 7px #3b2a1e; paint-order: stroke fill; word-break: keep-all; overflow-wrap: anywhere; }
+#reelCap .l1 { font-size: 26px; display: block; }
+#sndBtn, .finger, #hint, #mis { display: none !important; }
+.rtouch { position: fixed; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; z-index: 60; pointer-events: none;
+  background: rgba(255,255,255,.45); border: 3px solid rgba(255,255,255,.9); box-shadow: 0 0 0 2px rgba(0,0,0,.15); display: none; }
+.rtouch.on { display: block; }
+canvas { transform-origin: 40% 76%; }
+`;
 
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
@@ -94,7 +108,7 @@ const CAPTION_CSS = `
     } catch (e) { /* なくてよい */ }
   }, { stage: R.stage });
   await page.goto(URL0 + '?lang=ja', { waitUntil: 'load' });
-  await page.addStyleTag({ content: CAPTION_CSS });
+  await page.addStyleTag({ content: GAME ? GAME_CSS : CAPTION_CSS });
   await page.evaluate(() => document.fonts.ready);
   // ゲームの準備ができるまで待つ（パソコンが混んでいると読みこみが遅れる）
   for (let i = 0; i < 300 && !(await page.evaluate(() => !!(window.__yoro && window.__yoro.game))); i++) {
@@ -122,8 +136,16 @@ const CAPTION_CSS = `
   await page.evaluate(() => {
     const B = { side: 0, next: 0, crouch: 0, gap: 0, done: new Set(), f: 0, stop: false };
     window.__bot = B;
+    // 指のあと（押している間だけ、足のボタンの上に丸）
+    const dots = ['l', 'r'].map((k) => { const d = document.createElement('div'); d.className = 'rtouch'; document.body.appendChild(d); return d; });
+    const place = (d, el, k) => { if (!el) return; const b = el.getBoundingClientRect(); d.style.left = (b.left + b.width * (k ? 0.46 : 0.54)) + 'px'; d.style.top = (b.top + b.height * 0.48) + 'px'; };
+    window.__touch = (l, r) => {
+      place(dots[0], document.querySelector('.pad.l'), 0); place(dots[1], document.querySelector('.pad.r'), 1);
+      dots[0].classList.toggle('on', !!l && window.__showTouch); dots[1].classList.toggle('on', !!r && window.__showTouch);
+    };
     window.__botStep = () => {
       const g = window.__yoro.game, S = g.state;
+      if (!g.__wrapped) { const o = g.setInput.bind(g); g.setInput = (l, r) => { o(l, r); window.__touch(l, r); }; g.__wrapped = true; }
       B.f++;
       if (S.status === 'fallen' && !B.fallVt) B.fallVt = performance.now(); // ころんだ時刻（いちばん笑える瞬間を出すのに使う）
       if (S.status !== 'play') return;
@@ -152,7 +174,10 @@ const CAPTION_CSS = `
   const setCap = (html) => page.evaluate((h) => { document.getElementById('reelCap').innerHTML = h; }, html);
   const cap = async (html) => { curCap = html; await setCap(html); };
   // 本編のはじめ：「そのすこし前…」をつけ、0.8秒たったら ふつうの字幕に
-  const capStart = async (html) => { pendingCap = html; await cap(`<span class="pre">そのすこし前…</span>${html}`); };
+  const capStart = async (html) => { if (GAME) return cap(html); pendingCap = html; await cap(`<span class="pre">そのすこし前…</span>${html}`); };
+  const say = GAME && R.type !== '作り方' ? async () => {} : cap; // ゲーム画面の作りは字幕を出さない（作り方だけは話を出す）
+  const sayStart = GAME && R.type !== '作り方' ? async () => {} : capStart;
+  await page.evaluate((v) => { window.__showTouch = v; }, GAME);
   let n = 0, t0 = null;
   async function shoot() {
     if (pendingCap && n === 24) { await cap(pendingCap); pendingCap = null; }
@@ -160,11 +185,16 @@ const CAPTION_CSS = `
     if (t0 == null) t0 = vt;
     await page.screenshot({ path: path.join(tmp, `f${String(n++).padStart(4, '0')}.jpg`), type: 'jpeg', quality: 92 });
     const pk = fv + PEAK * 1000;
-    if (fv && altCap && vt >= pk - 450 && vt <= pk + 1050) {
+    if (fv && (altCap || GAME) && vt >= pk - 450 && vt <= pk + 1050) {
       if (firstAlt < 0) firstAlt = n - 1;
-      await setCap(altCap);
+      if (GAME) { // ドンと寄って、ゆれながら もどる
+        const q = (vt - (pk - 450)) / 1500, z = 1 + 0.32 * (1 - q) * (1 - q), sh = q < 0.25 ? (1 - q / 0.25) * 7 : 0;
+        const dx = (Math.random() * 2 - 1) * sh, dy = (Math.random() * 2 - 1) * sh;
+        await page.evaluate(({ z, dx, dy }) => { const c = document.querySelector('canvas'); c.style.transform = `translate(${dx}px,${dy}px) scale(${z})`; const rc = document.getElementById('reelCap'); rc.dataset.k = rc.innerHTML; rc.innerHTML = ''; }, { z, dx, dy });
+      } else await setCap(altCap);
       await page.screenshot({ path: path.join(tmp, `a${String(na++).padStart(4, '0')}.jpg`), type: 'jpeg', quality: 92 });
-      await setCap(curCap);
+      if (GAME) await page.evaluate(() => { document.querySelector('canvas').style.transform = ''; const rc = document.getElementById('reelCap'); rc.innerHTML = rc.dataset.k || ''; });
+      else await setCap(curCap);
     }
   }
   async function run(ticks, { rec = true, until } = {}) {
@@ -178,9 +208,16 @@ const CAPTION_CSS = `
   const card = () => page.evaluate(() => !!document.querySelector('#fail.show, #goal.show'));
   // カード（結果の画面）が出たら、そのコマは撮らずに終わる（最後は ころんだ場面で止まり、くり返し見られる）
   async function toCard(maxSec) {
-    for (let i = 0; i < Math.round(60 * maxSec); i++) {
+    let hold = -1;
+    for (let i = 0; i < Math.round(60 * maxSec) + 90; i++) {
       await tick();
-      if (i % 2 === 1) { if (await card()) return; await shoot(); }
+      if (i % 2 === 1) {
+        if (hold < 0 && (await card())) { if (!GAME) return; hold = 40; } // ゲーム画面の作りは、失敗の画面も1.3秒見せる
+        if (hold === 0) return;
+        if (hold > 0) hold--;
+        else if (i > 60 * maxSec) return;
+        await shoot();
+      }
     }
   }
   const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
@@ -191,13 +228,13 @@ const CAPTION_CSS = `
   if (R.type === 'ころび芸') {
     altCap = R.how.startsWith('図鑑') ? `<span class="l1">${esc(R.hook)}</span><span class="l2">どうして こうなった？</span>`
       : R.how.startsWith('落ちて') ? `<span class="l1">なにが 落ちてきた？</span>` : `<span class="l1">どうして こうなった？</span>`;
-    await capStart(`<span class="l1">${esc(R.hook)}</span>`);
+    await sayStart(`<span class="l1">${esc(R.hook)}</span>`);
     await run(Math.round(60 * (R.walk || 3.2)));
     await page.evaluate(() => { window.__bot.stop = true; });
     await run(60 * 6, { until: async () => (await info()).status === 'fallen' });
     // 芸が始まったら答え
     await run(28);
-    await cap(`<span class="big">${esc(R.reveal || R.neta)}</span>`);
+    await say(`<span class="big">${esc(R.reveal || R.neta)}</span>`);
     await toCard(4);
   } else if (R.type === 'あと少し') {
     // 撮らずにゴールの手前まで歩く
@@ -205,32 +242,32 @@ const CAPTION_CSS = `
       await tick();
       if (i % 10 === 0) { const s = await info(); if (s.status !== 'play' || s.goal - s.x < 11) break; }
     }
-    await capStart(`<span class="l1">おうちまで…</span>`);
+    await sayStart(`<span class="l1">おうちまで…</span>`);
     let s = await info();
     for (let i = 0; i < 60 * 8 && s.status === 'play' && s.goal - s.x > (R.stopAt || 1.1); i++) { await run(2); s = await info(); }
     await page.evaluate(() => { window.__bot.stop = true; });
     await run(60 * 6, { until: async () => (await info()).status === 'fallen' });
     s = await info();
     altCap = `<span class="l1">おうちまで あと</span><span class="big">${Math.max(0.1, s.goal - s.x).toFixed(1)}m</span>`;
-    await cap(`<span class="l1">おうちまで あと</span><span class="big">${Math.max(0.1, s.goal - s.x).toFixed(1)}m</span>`);
+    await say(`<span class="l1">おうちまで あと</span><span class="big">${Math.max(0.1, s.goal - s.x).toFixed(1)}m</span>`);
     await run(60 * 1.6, { until: card });
-    await cap(`<span class="l1">おうちまで あと</span><span class="big">${Math.max(0.1, s.goal - s.x).toFixed(1)}m</span><span class="sub">あなたなら いける？</span>`);
+    await say(`<span class="l1">おうちまで あと</span><span class="big">${Math.max(0.1, s.goal - s.x).toFixed(1)}m</span><span class="sub">あなたなら いける？</span>`);
     await toCard(3);
   } else if (R.type === '今日のコース') {
     altCap = `<span class="l1">今日のコース</span><span class="l2">1回目で こうなった</span>`;
-    await capStart(`<span class="l1">今日のコース</span><span class="l2">1回で クリアできる？</span>`);
+    await sayStart(`<span class="l1">今日のコース</span><span class="l2">1回で クリアできる？</span>`);
     let s = await info();
     for (let i = 0; i < 60 * 12 && s.status === 'play' && s.goal - s.x > (R.stopAt || 2.2); i++) { await run(2); s = await info(); }
     await page.evaluate(() => { window.__bot.stop = true; });
     await run(60 * 6, { until: async () => (await info()).status === 'fallen' });
     await run(30);
-    await cap(`<span class="l1">…むりでした</span><span class="sub">あなたは いける？ プロフィールのリンクから</span>`);
+    await say(`<span class="l1">…むりでした</span><span class="sub">あなたは いける？ プロフィールのリンクから</span>`);
     await toCard(3);
   } else {
     // 作り方・そのほか：字幕を順番に出しながら遊ぶ様子
     const lines = R.lines && R.lines.length ? R.lines : [R.hook];
     altCap = `<span class="l1">どうして こうなった？</span>`;
-    for (const [i, l] of lines.entries()) { await (i ? cap : capStart)(`<span class="l1">${esc(l)}</span>`); await run(60 * 2.6); }
+    for (const [i, l] of lines.entries()) { await (i ? say : sayStart)(`<span class="l1">${esc(l)}</span>`); await run(60 * 2.6); }
     await page.evaluate(() => { window.__bot.stop = true; });
     await run(60 * 4, { until: async () => (await info()).status === 'fallen' });
     await toCard(3.5);
@@ -257,6 +294,14 @@ const CAPTION_CSS = `
     for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
     return btoa(bin);
   }, { a: t0, b: t1 });
+  // まきもどしの間にかさねる絵（すけた地に ◀◀ と横じま）
+  const rwPng = path.join(tmp, 'rw.png');
+  if (GAME) {
+    const p2 = await browser.newPage({ viewport: { width: 360, height: 640 }, deviceScaleFactor: 3 });
+    await p2.setContent(`<html><body style="margin:0;background:transparent"><div style="position:fixed;inset:0;background:repeating-linear-gradient(0deg,rgba(255,255,255,.10) 0 2px,transparent 2px 6px)"></div>
+      <div style="position:fixed;left:0;right:0;top:190px;text-align:center;font:900 78px/1 'Hiragino Sans',sans-serif;color:#fff;letter-spacing:-12px;opacity:.92;text-shadow:0 0 8px rgba(0,0,0,.5),4px 4px 0 rgba(0,0,0,.3)">◀◀</div></body></html>`);
+    await p2.screenshot({ path: rwPng, omitBackground: true });
+  }
   await browser.close();
 
   const name = `${R.date}_d${String(DAY).padStart(2, '0')}`;
@@ -266,18 +311,34 @@ const CAPTION_CSS = `
   let k = 0;
   const put = (f) => fs.linkSync(path.join(tmp, f), path.join(seq, `s${String(k++).padStart(4, '0')}.jpg`));
   for (let i = 0; i < na; i++) put(`a${String(i).padStart(4, '0')}.jpg`);
+  // ゲーム画面の作り：冒頭のあと、本編のころぶ所から はじめまで すばやく まきもどす
+  const NR = GAME && na > 0 ? 14 : 0;
+  const rwFrom = Math.max(1, firstAlt);
+  for (let i = 0; i < NR; i++) put(`f${String(Math.round(rwFrom * (1 - i / (NR - 1)))).padStart(4, '0')}.jpg`);
   for (let i = 0; i < n; i++) put(`f${String(i).padStart(4, '0')}.jpg`);
   const ff = ['-y', '-loglevel', 'error', '-framerate', String(FPS), '-i', path.join(seq, 's%04d.jpg')];
   if (wavB64) { fs.writeFileSync(path.join(tmp, 'a.wav'), Buffer.from(wavB64, 'base64')); ff.push('-i', path.join(tmp, 'a.wav')); }
-  if (wavB64 && na > 0) { // 音も同じ順に：冒頭の場面の音 → 本編の音
+  if (NR) ff.push('-i', rwPng);
+  const r0 = (na / FPS).toFixed(4), r1 = ((na + NR) / FPS).toFixed(4);
+  const vf = 'scale=1080:1920:flags=lanczos';
+  if (wavB64 && na > 0) { // 音も同じ順に：冒頭の場面の音 →（まきもどしの音）→ 本編の音
     const a0 = (firstAlt / FPS).toFixed(4), a1 = ((firstAlt + na) / FPS).toFixed(4);
-    ff.push('-filter_complex', `[1:a]atrim=start=${a0}:end=${a1},asetpts=PTS-STARTPTS[c];[1:a]asetpts=PTS-STARTPTS[m];[c][m]concat=n=2:v=0:a=1[a]`, '-map', '0:v', '-map', '[a]');
-  }
-  ff.push('-vf', 'scale=1080:1920:flags=lanczos,format=yuv420p', '-c:v', 'libx264', '-profile:v', 'high', '-preset', 'medium', '-crf', '20', '-r', String(FPS), '-movflags', '+faststart');
+    let fc = `[1:a]atrim=start=${a0}:end=${a1},asetpts=PTS-STARTPTS[c];[1:a]asetpts=PTS-STARTPTS[m];`;
+    if (NR) {
+      const tempo = Math.min(100, Math.max(1, rwFrom / NR)).toFixed(3);
+      fc += `[1:a]atrim=start=0:end=${(rwFrom / FPS).toFixed(4)},asetpts=PTS-STARTPTS,areverse,atempo=${tempo},volume=0.55,atrim=end=${(NR / FPS).toFixed(4)}[r];[c][r][m]concat=n=3:v=0:a=1[a];`;
+      fc += `[0:v]${vf}[v0];[v0][2:v]overlay=0:0:enable='between(t,${r0},${r1})',format=yuv420p[v]`;
+      ff.push('-filter_complex', fc, '-map', '[v]', '-map', '[a]');
+    } else {
+      fc += `[c][m]concat=n=2:v=0:a=1[a]`;
+      ff.push('-filter_complex', fc, '-map', '0:v', '-map', '[a]', '-vf', vf + ',format=yuv420p');
+    }
+  } else ff.push('-vf', vf + ',format=yuv420p');
+  ff.push('-c:v', 'libx264', '-profile:v', 'high', '-preset', 'medium', '-crf', '20', '-r', String(FPS), '-movflags', '+faststart');
   if (wavB64) ff.push('-c:a', 'aac', '-b:a', '160k', '-ar', '48000', '-shortest');
   ff.push(mp4);
   execFileSync('ffmpeg', ff, { stdio: 'inherit' });
   fs.writeFileSync(path.join(OUT, name + '.txt'), R.post + '\n');
   fs.rmSync(tmp, { recursive: true, force: true });
-  console.log(`できた: ${mp4}（${((n + na) / FPS).toFixed(1)}秒・冒頭${(na / FPS).toFixed(1)}秒・${R.type}「${R.neta}」）`);
+  console.log(`できた: ${mp4}（${(GAME ? 'ゲーム画面' : '字幕つき')}・${((n + na + NR) / FPS).toFixed(1)}秒・冒頭${(na / FPS).toFixed(1)}秒・${R.type}「${R.neta}」）`);
 })().catch((e) => { console.error(e); process.exit(1); });

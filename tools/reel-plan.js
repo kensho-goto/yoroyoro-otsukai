@@ -61,6 +61,7 @@ const ymd = (d) => d.toISOString().slice(0, 10);
 const nextGag = () => { for (let i = 0; i < GAGS.length; i++) { const x = GAGS[g % GAGS.length]; if (!recent(x[0])) { g++; return x; } GAGS.push(GAGS.splice(g % GAGS.length, 1)[0]); } return GAGS[g++ % GAGS.length]; };
 let g = 0, o = 0, mk = 0, nr = 0, re = 0, zk = 0;
 const plan = [];
+const styleN = {};
 for (let d = 1; d <= 90; d++) {
   const ph = d <= 30 ? 1 : d <= 60 ? 2 : 3;
   const kind = WEEK[ph][(d - 1) % 7];
@@ -93,6 +94,9 @@ for (let d = 1; d <= 90; d++) {
     Object.assign(r, { type: 'ころび芸', how: '出し直し（よく見られた型をもう一度）', neta: name, gag: id, reveal: name, hook: hint,
       text: `どうして こうなった？「${name}」でした。どれが好き？ コメントで` });
   }
+  // 動画の作り：型ごとに「ゲーム画面」と「字幕つき」をかわりばんこ（どちらが見られるか くらべる）。はじめはゲーム画面
+  styleN[r.type] = (styleN[r.type] || 0) + 1;
+  r.style = styleN[r.type] % 2 === 1 ? 'game' : 'cap';
   r.post = `${r.text}\n\n${PLAY}\n\n${TAGS}`;
   plan.push(r);
 }
