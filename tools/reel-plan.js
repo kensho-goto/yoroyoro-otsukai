@@ -86,7 +86,7 @@ for (let d = 1; d <= 90; d++) {
       text: '毎日コースが変わります。何回でクリアできたかコメントで' });
   } else if (kind === 'making') {
     const [t, lines] = MAKING[mk++ % MAKING.length];
-    Object.assign(r, { type: '作り方', how: '開発日記', neta: t, hook: lines[0], lines, ...show(), text: `ひとりで作っているゲームです。${t}。感想・ほしいころび方をコメントで` });
+    Object.assign(r, { type: '作り方', how: '開発日記', neta: t, hook: lines[0], lines, ...show(), text: `${t.startsWith('ひとりで') ? '' : 'ひとりで作っているゲームです。'}${t}。感想・ほしいころび方をコメントで` });
   } else {
     re++;
     const [id, name, hint] = nextGag();
