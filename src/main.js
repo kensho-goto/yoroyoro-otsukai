@@ -1515,6 +1515,24 @@
     const g2 = cv.getContext('2d'); g2.drawImage(sn.img, 0, 0); g2.globalCompositeOperation = 'source-atop'; g2.globalAlpha = a; g2.fillStyle = col; g2.fillRect(0, 0, cv.width, cv.height);
     return (sn.tints[key] = { ...sn, img: cv, tints: {} });
   }
+  // ころび芸の音のことばを、毎回いくつかの中から選ぶ（同じ芸でも毎回ちがう）。左が元のことば
+  const SYN = {
+    'ゴワーン': ['ゴワーン', 'グワーン', 'ゴイーン', 'ガコーン'], 'ズシーン': ['ズシーン', 'ドシーン', 'ズドーン'], 'ドスーン': ['ドスーン', 'ドッスーン', 'ズーン'],
+    'ジャーン': ['ジャーン', 'ジャジャーン', 'ボロローン', 'ガシャーン'], 'グシャッ': ['グシャッ', 'ブシャッ', 'ベシャッ'], 'ガシャン': ['ガシャン', 'ガッシャーン', 'パリーン'],
+    'ぷるん': ['ぷるん', 'ぷるるん', 'ぷよん'], 'ポコッ': ['ポコッ', 'ポカッ', 'ゴツン'], 'ザバッ': ['ザバッ', 'ザッパーン', 'バシャッ'], 'ベチャ': ['ベチャ', 'ベシャッ', 'ぐちゃ'],
+    'ボコッ': ['ボコッ', 'ボカッ', 'バコーン'], 'パリーン': ['パリーン', 'ガシャーン', 'パリパリ'], 'カチーン': ['カチーン', 'カキーン', 'コチーン'],
+    'ガラガラ…': ['ガラガラ…', 'ボロボロ…', 'ガラガラガラ…'], 'ギュイーン': ['ギュイーン', 'ギュルルル', 'ドゥルルル'], 'キラーン☆': ['キラーン☆', 'キラリン☆', 'ピカーン☆'],
+    'グーグー': ['グーグー', 'スヤスヤ', 'ムニャムニャ', 'ZZZ…'], 'ゴロゴロ〜': ['ゴロゴロ〜', 'コロコロ〜', 'ごろんごろん'], 'ジタバタ': ['ジタバタ', 'バタバタ', 'もがもが'],
+    'シュポッ!': ['シュポッ!', 'スポッ!', 'キュポン!'], 'ズボッ!': ['ズボッ!', 'ズポッ!', 'ドボッ!'], 'ツルーッ': ['ツルーッ', 'スルーッ', 'ツルリン'],
+    'とろ〜り': ['とろ〜り', 'でろ〜ん', 'どろ〜り'], 'ドロン!': ['ドロン!', 'ドロロン!', 'ボワン!'], 'バサッ': ['バサッ', 'バサバサ', 'バッサー'],
+    'パタン': ['パタン', 'パッタン', 'ペタン'], 'パチン!': ['パチン!', 'パーン!', 'パンッ!'], 'ピキーン': ['ピキーン', 'ピシーン', 'カキーン'],
+    'ピューン': ['ピューン', 'ビューン', 'シュバッ'], 'ビュオオオ': ['ビュオオオ', 'ゴオオオ', 'ヒュオオオ'], 'ビリビリ!': ['ビリビリ!', 'バリバリ!', 'シビビ!'],
+    'プクーッ': ['プクーッ', 'ぷくぷく', 'パンパン'], 'プシューッ': ['プシューッ', 'シュー…', 'プスー'], 'ブッ!!': ['ブッ!!', 'ブーッ!!', 'ブリッ!!', 'ブォッ!!'],
+    'ぷはっ': ['ぷはっ', 'ぶはっ', 'ぷはー'], 'プルルン!': ['プルルン!', 'ぷるんっ!', 'ぼよよん!'], 'ふわ〜': ['ふわ〜', 'ふわふわ〜', 'ゆら〜'],
+    'ベチャッ!': ['ベチャッ!', 'ベシャッ!', 'ビターン!', 'ベターン!'], 'ポーン!': ['ポーン!', 'ピョーン!', 'ボーン!'], 'ボフッ': ['ボフッ', 'ボスッ', 'モフッ'],
+    'ボヨーン': ['ボヨーン', 'ビヨーン', 'ボヨヨーン'], 'ポンッ': ['ポンッ', 'ポンッ!', 'パフッ'], 'カー!': ['カー!', 'カァカァ!', 'ギャー!'],
+  };
+  const WCOL = ['#ffffff', '#ffffff', '#ffd23a', '#ffb3d1', '#aee3ff', '#c8f59a'];
   // 芸の中から使う道具
   const GAPI = {
     get c() { return ctx; }, get s() { return scale; }, get W() { return W; }, get H() { return H; },
@@ -1532,6 +1550,11 @@
     // 音のことば（ドーン！など）。from 秒から dur 秒だけ、ポンと出て消える
     word(str, x, y, from, o = {}) {
       const a = this.t - from, dur = o.dur || 1.0; if (a < 0 || a > dur) return;
+      if (this.vary) { // ころび芸だけ：ことば・色・大きさ・かたむきを毎回少し変える
+        const vr = this.vary, key = String(str).replace(/[!！]+$/, ''), list = SYN[str] || SYN[key];
+        if (list) str = vr.syn[str] || (vr.syn[str] = list[Math.floor(Math.random() * list.length)] + (list === SYN[key] && str !== key && !/[!！]$/.test(SYN[key][0]) ? '!' : ''));
+        o = Object.assign({}, o, { col: o.col || vr.col, size: (o.size || 0.5) * (o.scr ? 1 : vr.size), rot: (o.rot ?? -0.1) * vr.rot });
+      }
       const p = a / 0.14 - 1, k = a < 0.14 ? Math.max(0.01, 1 + 2.9 * p ** 3 + 1.9 * p ** 2) : 1, al = a > dur - 0.25 ? (dur - a) / 0.25 : 1;
       const [X, Y] = o.scr ? [x, y] : W2S(x, y + a * 0.25), size = o.scr ? o.size : (o.size || 0.5) * scale;
       ctx.save(); ctx.globalAlpha = al; ctx.translate(X, Y); ctx.rotate(o.rot ?? -0.1); ctx.scale(k, k);
@@ -1554,7 +1577,9 @@
     }
     if (!pk) pk = GG.pick(cx, (id) => ZK.has('gag', id));
     const tp = S.char.torso.getPosition();
-    gag = Object.assign(Object.create(GAPI), { def: pk.def, v: pk.v, t0: performance.now(), t: 0, dt: 0, st: {}, fired: new Set(), hide: false, cam: null, skip: false, pic: false, x: tp.x, y: game.groundHeightAt(tp.x) });
+    gag = Object.assign(Object.create(GAPI), { def: pk.def, v: pk.v, t0: performance.now(), t: 0, dt: 0, st: {}, fired: new Set(), hide: false, cam: null, skip: false, pic: false, x: tp.x, y: game.groundHeightAt(tp.x),
+      // 毎回の小さなちがい：速さ（ゆっくり〜少し速い）・寄り方・音のことばの言いかえ・色・大きさ・かたむき
+      spd: force.quiet ? 1 : 0.85 + Math.random() * 0.3, zv: 0.9 + Math.random() * 0.22, vary: { syn: {}, col: WCOL[Math.floor(Math.random() * WCOL.length)], size: 0.9 + Math.random() * 0.3, rot: Math.random() < 0.5 ? 1 : -1.4 } });
     gag.snap = takeSnap();
     gagRun('start');
   }
@@ -1894,7 +1919,7 @@
       if (S.status === 'play') pickupBoxes();
       tickMis();
       if (S.status === 'clear') deliver();
-      if (gag) { const t = (now - gag.t0) / 1000; gag.dt = Math.min(0.05, Math.max(0, t - gag.t)); gag.t = t; if (!gag.pic && gag.t >= (gag.def.peak || 1)) { gag.pic = true; gag.wantPic = true; } }
+      if (gag) { const t = (now - gag.t0) / 1000 * (gag.spd || 1); gag.dt = Math.min(0.05, Math.max(0, t - gag.t)); gag.t = t; if (!gag.pic && gag.t >= (gag.def.peak || 1)) { gag.pic = true; gag.wantPic = true; } }
       if (S.status === 'fallen' && (gag ? gag.t >= gag.def.dur || gag.skip : S.frame - S.fallFrame > 36)) {
         if (!shownEnd) { shownEnd = true; onFall(); }
       } else if (S.status === 'play') { shownEnd = false; gag = null; ang = null; och = null; }
@@ -1902,7 +1927,7 @@
       if (och) { const t = (now - och.t0) / 1000; och.dt = Math.min(0.05, Math.max(0, t - och.t)); och.t = t; }
     }
     const onTitle = ui.title.classList.contains('show');
-    zoom += ((gag ? gag.def.zoom || 1.3 : 1) - zoom) * 0.07; if (Math.abs(zoom - 1) < 0.002) zoom = 1; scale = baseScale * zoom;
+    zoom += ((gag ? (gag.def.zoom || 1.3) * (gag.zv || 1) : 1) - zoom) * 0.07; if (Math.abs(zoom - 1) < 0.002) zoom = 1; scale = baseScale * zoom;
     if (S.char) {
       const p = S.char.torso.getPosition();
       const gc = gag && gag.cam; // ころび芸のあいだは、芸が見やすい所を見る
@@ -1940,7 +1965,7 @@
     drawParts(true);
     updateHud();
     if (S.char && !ui.title.classList.contains('show')) {
-      if (S.status === 'fallen') CLIP.stopAfter(gag ? gag.def.dur * 1000 + 300 : 1400, now); // 転んだあと（ころび芸がおわるまで）取って止める
+      if (S.status === 'fallen') CLIP.stopAfter(gag ? gag.def.dur / (gag.spd || 1) * 1000 + 300 : 1400, now); // 転んだあと（ころび芸がおわるまで）取って止める
       const tp = S.char.torso.getPosition(); const [px, py] = W2S(tp.x, tp.y);
       CLIP.capture(canvas, px, py, W, H, DPR, now);
     }
