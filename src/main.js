@@ -152,9 +152,9 @@
   function pickCarryFor(n, R) {
     const cx = ctxNow(), base = CL.current(cx);
     let item;
-    if (goldDay) item = CL.CARRY.find((x) => x.id === 'goldpudding');
+    if (force.carry) item = CL.CARRY.find((x) => x.id === force.carry); // テスト用
+    else if (goldDay) item = CL.CARRY.find((x) => x.id === 'goldpudding');
     else if (n === 1 && stageClears === 0) item = CL.CARRY[0]; // いちばんはじめはプリン
-    else if (force.carry) item = CL.CARRY.find((x) => x.id === force.carry);
     else {
       let saved = null; try { saved = JSON.parse(store.get('yoro.carryNow') || 'null'); } catch (e) { /* なくてよい */ }
       const keep = mode === 'free' && saved && saved.stage === n && CL.CARRY.find((x) => x.id === saved.id && CL.ok(x, cx));
@@ -500,6 +500,7 @@
   function showTitleRank() { RANK.render($('titleRank'), { list: RANK.list(), idx: -1 }); }
 
   let shownEnd = false;
+  const OC = window.YoroOchi; let och = null; // オチ（運んでいた物が飛んで落ちて、毎回ちがうできごと。ochi.js）
   const AG = window.YoroAngry; let ang = null; // 怒り芸（転んだあと、待っている人が出てきて体で怒る。angry.js）
   function startAngry(r) {
     ang = null; if (!AG || !S.char) return;
@@ -515,6 +516,21 @@
         dust(X, Y, n = 6) { puff(cam.x + (X - W * ancX) / scale, cam.y - (Y - H * anc) / scale, n, false); },
       });
     } catch (e) { console.warn('angry', e); ang = null; }
+    startOchi();
+  }
+  const S2W = (X, Y) => [cam.x + (X - W * ancX) / scale, cam.y - (Y - H * anc) / scale];
+  function heroBase() { const tx = gag && gag.cam ? gag.cam[0] : S.char.torso.getPosition().x, [X, Y] = W2S(tx, game.groundHeightAt(tx)); return [Math.max(scale * 0.4, Math.min(W - scale * 0.4, X)), Y]; }
+  function startOchi() {
+    och = null; if (!OC || !S.char || !look) return;
+    try {
+      och = Object.assign(Object.create(GAPI), OC.make(look.carry.id, { ochi: force.ochi }), { t0: performance.now() + 900, t: -0.9, dt: 0, fired: new Set(),
+        base: heroBase, waiterX: () => (ang ? ang.stand()[0] : W),
+        hero() { const hp = S.char.head.getPosition(), [X, Y] = W2S(hp.x, hp.y), [bx, by] = heroBase(); return X < 0 || X > W || Y < 0 || Y > by || (gag && gag.hide) ? [bx, by - scale * 0.9] : [X, Y]; },
+        item(X, Y, k = 1, rot = 0) { ctx.save(); ctx.translate(X, Y); ctx.rotate(rot); ctx.scale(scale * k, scale * k); ctx.lineWidth = 3 / (scale * k); ctx.strokeStyle = '#3b2a1e'; ctx.lineJoin = 'round'; drawPudding(0, 0, false); ctx.restore(); },
+        dust(X, Y, n = 6) { const [x, y] = S2W(X, Y); puff(x, y, n, false); },
+        splatS(X, Y, col) { const [x, y] = S2W(X, Y); this.splat(x, y, col, 10); },
+      });
+    } catch (e) { console.warn('ochi', e); och = null; }
   }
   function onFall() {
     const left = Math.max(0, stage.goal - S.bestX);
@@ -1881,8 +1897,9 @@
       if (gag) { const t = (now - gag.t0) / 1000; gag.dt = Math.min(0.05, Math.max(0, t - gag.t)); gag.t = t; if (!gag.pic && gag.t >= (gag.def.peak || 1)) { gag.pic = true; gag.wantPic = true; } }
       if (S.status === 'fallen' && (gag ? gag.t >= gag.def.dur || gag.skip : S.frame - S.fallFrame > 36)) {
         if (!shownEnd) { shownEnd = true; onFall(); }
-      } else if (S.status === 'play') { shownEnd = false; gag = null; ang = null; }
+      } else if (S.status === 'play') { shownEnd = false; gag = null; ang = null; och = null; }
       if (ang) { const t = (now - ang.t0) / 1000; ang.dt = Math.min(0.05, Math.max(0, t - ang.t)); ang.t = t; }
+      if (och) { const t = (now - och.t0) / 1000; och.dt = Math.min(0.05, Math.max(0, t - och.t)); och.t = t; }
     }
     const onTitle = ui.title.classList.contains('show');
     zoom += ((gag ? gag.def.zoom || 1.3 : 1) - zoom) * 0.07; if (Math.abs(zoom - 1) < 0.002) zoom = 1; scale = baseScale * zoom;
@@ -1911,6 +1928,7 @@
       drawChar(); ctx.restore();
     } else if (!(gag && gag.hide)) drawChar();
     gagRun('draw');
+    if (och && ui.fail.classList.contains('show')) { try { OC.draw(och); } catch (e) { console.warn('ochi', och.ev && och.ev.id, e); och = null; } }
     if (ang && ui.fail.classList.contains('show')) { try { AG.draw(ang); } catch (e) { console.warn('angry', ang.act && ang.act.id, e); ang = null; } }
     drawParts(false);
     if (!gag) drawDizzy();
@@ -1964,5 +1982,5 @@
   document.addEventListener('visibilitychange', () => { if (!document.hidden) checkVersion(); });
   if (window.YP) YP.ready.then(() => YP.loaded()); // ゲームサイトに「読みこみ終わり」を知らせる
   // テスト用（自動操作で動作確認するため）
-  window.__yoro = { angry(o = {}) { force.act = o.act; force.ent = o.ent; startAngry({ mood: o.mood || 'angry' }); }, get game() { return game; }, get boxes() { return boxes; }, get mode() { return mode; }, force, openCloset, closeCloset, openGacha, closeGacha, GA, start, retry, restart, nextStage, loadLevel, pause, resume, openZukan, closeZukan, recover, get mis() { return mis; }, get mst() { return mst; } };
+  window.__yoro = { angry(o = {}) { force.act = o.act; force.ent = o.ent; startAngry({ mood: o.mood || 'angry' }); }, ochi(id) { force.ochi = id; startOchi(); if (och) { och.t0 = performance.now(); och.t = 0; } }, get game() { return game; }, get boxes() { return boxes; }, get mode() { return mode; }, force, openCloset, closeCloset, openGacha, closeGacha, GA, start, retry, restart, nextStage, loadLevel, pause, resume, openZukan, closeZukan, recover, get mis() { return mis; }, get mst() { return mst; } };
 })();
