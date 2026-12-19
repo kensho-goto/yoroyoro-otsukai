@@ -40,10 +40,14 @@ const WEEK = {
   3: ['quiz', 'redo', 'zukan', 'near', 'redo', 'drop', 'making'],
 };
 const PHASE = { 1: '1か月目：ためす', 2: '2か月目：当たりをふやす', 3: '3か月目：のばす' };
-const TAGS = '#ヨロヨロおつかい #個人開発 #インディーゲーム #スマホゲーム #ブラウザゲーム';
+const TAGS = '#ヨロヨロおつかい #インディーゲーム #スマホゲーム #ブラウザゲーム'; // 12/20〜 #個人開発 は外す（作る人向けに見えるため）
+// 12/20（18日目）からの冒頭：最初の1秒に見る人へ向けた大きな問いを出し、オチは最後（tools/reel.js の ASKS と同じ）
+const ASK_FROM = 18;
+const ASKS = { 'ころび芸': 'プリンを 届けるだけの ゲーム／さいご どうなる？', '落ちてくる物': 'プリンを 届けるだけの ゲーム／空から 何か くる…',
+  'あと少し': 'プリンを 届けるだけ なのに／おうちまで 届く？', '今日のコース': '今日のコース／1回で いけたら 天才', '作り方': 'ひとりで 作った／すぐころぶ ゲーム' };
 // 説明文・字幕に ころび方の数（○種類）は書かない。ころび方は毎回ちがうので、数を出すと少なく見える
 const PLAY = '▶ プロフィールのリンクから、無料ですぐ遊べます（登録なし）';
-const NEAR_STOP = [1.1, 0.6, 1.8, 0.45, 1.4];
+const NEAR_STOP = [2.2, 1.9, 2.6, 1.8, 2.4]; // 12/20 これより近いと勢いでゴールしてしまう
 // ころび芸のほかの型でも、ころんだあとの芸を決めておく（冒頭に見せる場面になる）。見た目の派手なものから
 const SHOW = [['crush', 'piano'], ['screen'], ['purin'], ['shatter'], ['cats'], ['bird'], ['freeze'], ['balloon'], ['sleep'], ['crush', 'weight'], ['tornado'], ['stuck']];
 let sh = 0;
@@ -98,7 +102,9 @@ for (let d = 1; d <= 90; d++) {
   // 動画の作り：型ごとに「ゲーム画面」と「字幕つき」をかわりばんこ（どちらが見られるか くらべる）。はじめはゲーム画面
   styleN[r.type] = (styleN[r.type] || 0) + 1;
   r.style = styleN[r.type] % 2 === 1 ? 'game' : 'cap';
-  r.post = `${r.text}\n\n${PLAY}\n\n${TAGS}`;
+  r.open = d >= ASK_FROM ? 'ask' : 'peak';
+  if (r.open === 'ask') r.hook = ASKS[r.how.startsWith('落ちて') ? '落ちてくる物' : r.type];
+  r.post = `${r.text}\n\n${PLAY}\n\n${d >= ASK_FROM ? TAGS : TAGS.replace('#ヨロヨロおつかい ', '#ヨロヨロおつかい #個人開発 ')}`;
   plan.push(r);
 }
 const out = path.join(__dirname, '../reels/plan.json');

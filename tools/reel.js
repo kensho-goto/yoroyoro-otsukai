@@ -27,6 +27,8 @@ if (!R) throw new Error('予定がない日: ' + DAY);
 const FPS = 30;
 // 動画の作り：game＝ゲーム画面そのまま（字幕なし・指のあと・ドンと寄る→まきもどし→本編→失敗の画面）／ cap＝字幕つき（前からの作り）
 const GAME = R.style === 'game';
+// 冒頭の作り：ask＝最初の1秒から大きな問いを出し、オチは最後（12/20〜）／ peak＝いちばん笑える瞬間を先に見せる（〜12/19）
+const ASK = (R.open || 'ask') === 'ask';
 const TICK = 1000 / 60;
 
 // ページの中に入れる「外から進める時計」
@@ -78,6 +80,8 @@ const CAPTION_CSS = `
 #reelCap .l2 { font-size: 24px; display: block; margin-top: 6px; color: #ffd23a; }
 #reelCap .big { font-size: 46px; display: block; color: #ffd23a; }
 #reelCap .pre { font-size: 20px; display: block; margin-bottom: 8px; color: #ffd23a; -webkit-text-stroke: 5px #3b2a1e; }
+#reelCap .ask { font-size: 44px; display: block; color: #ffd23a; margin-top: 4px; }
+#reelCap .who { font-size: 24px; display: block; }
 #reelCap .sub { font-size: 18px; display: block; margin-top: 10px; -webkit-text-stroke: 5px #3b2a1e; }
 #sndBtn, .finger, #hint, #mis, .meters { display: none !important; } /* ゲームの案内は字幕と重なるので隠す */
 `;
@@ -87,6 +91,10 @@ const GAME_CSS = `
   font-family: 'Dela Gothic One', 'Hiragino Sans', sans-serif; color: #fff; line-height: 1.25;
   -webkit-text-stroke: 7px #3b2a1e; paint-order: stroke fill; word-break: keep-all; overflow-wrap: anywhere; }
 #reelCap .l1 { font-size: 26px; display: block; }
+#reelCap .big { font-size: 46px; display: block; color: #ffd23a; }
+#reelCap .ask { font-size: 44px; display: block; color: #ffd23a; margin-top: 4px; }
+#reelCap .who { font-size: 24px; display: block; }
+#reelCap .sub { font-size: 18px; display: block; margin-top: 10px; -webkit-text-stroke: 5px #3b2a1e; }
 #sndBtn, .finger, #hint, #mis { display: none !important; }
 .rtouch { position: fixed; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; z-index: 60; pointer-events: none;
   background: rgba(255,255,255,.45); border: 3px solid rgba(255,255,255,.9); box-shadow: 0 0 0 2px rgba(0,0,0,.15); display: none; }
@@ -174,9 +182,9 @@ canvas { transform-origin: 40% 76%; }
   const setCap = (html) => page.evaluate((h) => { document.getElementById('reelCap').innerHTML = h; }, html);
   const cap = async (html) => { curCap = html; await setCap(html); };
   // 本編のはじめ：「そのすこし前…」をつけ、0.8秒たったら ふつうの字幕に
-  const capStart = async (html) => { if (GAME) return cap(html); pendingCap = html; await cap(`<span class="pre">そのすこし前…</span>${html}`); };
-  const say = GAME && R.type !== '作り方' ? async () => {} : cap; // ゲーム画面の作りは字幕を出さない（作り方だけは話を出す）
-  const sayStart = GAME && R.type !== '作り方' ? async () => {} : capStart;
+  const capStart = async (html) => { if (GAME || ASK) return cap(html); pendingCap = html; await cap(`<span class="pre">そのすこし前…</span>${html}`); };
+  const say = GAME && !ASK && R.type !== '作り方' ? async () => {} : cap; // ゲーム画面の作りは字幕を出さない（作り方だけは話を出す）
+  const sayStart = GAME && !ASK && R.type !== '作り方' ? async () => {} : capStart;
   await page.evaluate((v) => { window.__showTouch = v; }, GAME);
   let n = 0, t0 = null;
   async function shoot() {
@@ -185,7 +193,7 @@ canvas { transform-origin: 40% 76%; }
     if (t0 == null) t0 = vt;
     await page.screenshot({ path: path.join(tmp, `f${String(n++).padStart(4, '0')}.jpg`), type: 'jpeg', quality: 92 });
     const pk = fv + PEAK * 1000;
-    if (fv && (altCap || GAME) && vt >= pk - 450 && vt <= pk + 1050) {
+    if (!ASK && fv && (altCap || GAME) && vt >= pk - 450 && vt <= pk + 1050) {
       if (firstAlt < 0) firstAlt = n - 1;
       if (GAME) { // ドンと寄って、ゆれながら もどる
         const q = (vt - (pk - 450)) / 1500, z = 1 + 0.32 * (1 - q) * (1 - q), sh = q < 0.25 ? (1 - q / 0.25) * 7 : 0;
@@ -221,6 +229,18 @@ canvas { transform-origin: 40% 76%; }
     }
   }
   const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+  // 最初の1秒の問い（見る人に向けた一言＋大きな問い）。予定に ask があればそれを使う
+  const ASKS = {
+    'ころび芸': ['プリンを 届けるだけの ゲーム', 'さいご どうなる？'],
+    '落ちてくる物': ['プリンを 届けるだけの ゲーム', '空から 何か くる…'],
+    'あと少し': ['プリンを 届けるだけ なのに', 'おうちまで 届く？'],
+    '今日のコース': ['今日のコース', '1回で いけたら 天才'],
+    '作り方': ['ひとりで 作った', 'すぐころぶ ゲーム'],
+  };
+  const askCap = () => {
+    const [w, q] = R.ask || ASKS[R.how && R.how.startsWith('落ちて') ? '落ちてくる物' : R.type] || ASKS['ころび芸'];
+    return `<span class="who">${esc(w)}</span><span class="ask">${esc(q)}</span>`;
+  };
 
   // ---- 型ごとの撮り方 ----
   // 最初の1秒から動いているように、はじめの1秒は撮らずに歩かせる
@@ -228,7 +248,7 @@ canvas { transform-origin: 40% 76%; }
   if (R.type === 'ころび芸') {
     altCap = R.how.startsWith('図鑑') ? `<span class="l1">${esc(R.hook)}</span><span class="l2">どうして こうなった？</span>`
       : R.how.startsWith('落ちて') ? `<span class="l1">なにが 落ちてきた？</span>` : `<span class="l1">どうして こうなった？</span>`;
-    await sayStart(`<span class="l1">${esc(R.hook)}</span>`);
+    await sayStart(ASK ? askCap() : `<span class="l1">${esc(R.hook)}</span>`);
     await run(Math.round(60 * (R.walk || 3.2)));
     await page.evaluate(() => { window.__bot.stop = true; });
     await run(60 * 6, { until: async () => (await info()).status === 'fallen' });
@@ -242,12 +262,13 @@ canvas { transform-origin: 40% 76%; }
       await tick();
       if (i % 10 === 0) { const s = await info(); if (s.status !== 'play' || s.goal - s.x < 11) break; }
     }
-    await sayStart(`<span class="l1">おうちまで…</span>`);
+    await sayStart(ASK ? askCap() : `<span class="l1">おうちまで…</span>`);
     let s = await info();
     for (let i = 0; i < 60 * 8 && s.status === 'play' && s.goal - s.x > (R.stopAt || 1.1); i++) { await run(2); s = await info(); }
     await page.evaluate(() => { window.__bot.stop = true; });
     await run(60 * 6, { until: async () => (await info()).status === 'fallen' });
     s = await info();
+    if (s.status !== 'fallen') throw new Error(`あと少しなのに ころばなかった（${s.status}）。予定の stopAt を大きくしてやり直す`);
     altCap = `<span class="l1">おうちまで あと</span><span class="big">${Math.max(0.1, s.goal - s.x).toFixed(1)}m</span>`;
     await say(`<span class="l1">おうちまで あと</span><span class="big">${Math.max(0.1, s.goal - s.x).toFixed(1)}m</span>`);
     await run(60 * 1.6, { until: card });
@@ -255,7 +276,7 @@ canvas { transform-origin: 40% 76%; }
     await toCard(3);
   } else if (R.type === '今日のコース') {
     altCap = `<span class="l1">今日のコース</span><span class="l2">1回目で こうなった</span>`;
-    await sayStart(`<span class="l1">今日のコース</span><span class="l2">1回で クリアできる？</span>`);
+    await sayStart(ASK ? askCap() : `<span class="l1">今日のコース</span><span class="l2">1回で クリアできる？</span>`);
     let s = await info();
     for (let i = 0; i < 60 * 12 && s.status === 'play' && s.goal - s.x > (R.stopAt || 2.2); i++) { await run(2); s = await info(); }
     await page.evaluate(() => { window.__bot.stop = true; });
@@ -267,7 +288,7 @@ canvas { transform-origin: 40% 76%; }
     // 作り方・そのほか：字幕を順番に出しながら遊ぶ様子
     const lines = R.lines && R.lines.length ? R.lines : [R.hook];
     altCap = `<span class="l1">どうして こうなった？</span>`;
-    for (const [i, l] of lines.entries()) { await (i ? say : sayStart)(`<span class="l1">${esc(l)}</span>`); await run(60 * 2.6); }
+    for (const [i, l] of lines.entries()) { await (i ? say : sayStart)(ASK && !i ? askCap() : `<span class="l1">${esc(l)}</span>`); await run(60 * 2.6); }
     await page.evaluate(() => { window.__bot.stop = true; });
     await run(60 * 4, { until: async () => (await info()).status === 'fallen' });
     await toCard(3.5);
